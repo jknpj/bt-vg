@@ -61,15 +61,51 @@ export function decodeValue(v: string | string[]): JsonVal {
   return Array.isArray(v) ? v.map(decodeScalar) : decodeScalar(v);
 }
 
+/** Splits on the commas that are outside double quotes. */
+function splitListText(text: string): string[] {
+  const items: string[] = [];
+  let item = "";
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted && ch === "\\") {
+      item += ch + (text[++i] ?? "");
+    } else if (ch === "," && !quoted) {
+      items.push(item);
+      item = "";
+    } else {
+      if (ch === '"') quoted = !quoted;
+      item += ch;
+    }
+  }
+  items.push(item);
+  return items.map((s) => s.trim()).filter(Boolean);
+}
+
+/** List editor text -> what its settings field shows. */
+export function listFieldText(items: string[]): string {
+  return items.join(", ");
+}
+
 /**
  * Turns what the user typed in a settings field into editor text. A comma
- * makes a list, unless the text is quoted or is JSON.
+ * outside quotes makes a list. The field of a list setting always gives a
+ * list, so one item is not saved as a plain string.
  */
-export function parseFieldText(raw: string): string | string[] {
+export function parseFieldText(raw: string, isList = false): string | string[] {
   const text = raw.trim();
-  if (/^["{[]/.test(text) || !text.includes(",")) return text;
-  return text
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
+  if (isList) {
+    if (text.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(text) as JsonVal;
+        if (Array.isArray(parsed)) return encodeValue(parsed);
+      } catch {
+        // Not JSON, or not finished: read it as comma-separated items.
+      }
+    }
+    return splitListText(text);
+  }
+  if (/^[{[]/.test(text) || !text.includes(",")) return text;
+  const items = splitListText(text);
+  return items.length > 1 ? items : text;
 }

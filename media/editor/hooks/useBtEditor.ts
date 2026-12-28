@@ -39,7 +39,7 @@ export interface BtEditorState {
   problems: string[];
   layoutVersion: number;
   behaviors: string[] | null;
-  typeVars: Record<string, { params: Array<{ name: string; defaultValue: string }>; vars: Array<{ name: string; defaultValue: string }> }> | null;
+  typeVars: Record<string, { params: Array<{ name: string; defaultValue: string }>; vars: Array<{ name: string; defaultValue: string; isList?: boolean }> }> | null;
   subtreeRefs: Array<{ typePath: string; filePath: string; jsonPath?: string; inherited?: boolean }> | null;
   controllerRefs: Array<{ typePath: string; filePath: string; jsonPath?: string; inherited?: boolean }> | null;
   /** Binding declarations keyed by typePath, populated from subtrees_loaded. */

@@ -1,4 +1,10 @@
-import { decodeValue, encodeValue, parseFieldText, type JsonVal } from "../shared/valueCodec";
+import {
+  decodeValue,
+  encodeValue,
+  listFieldText,
+  parseFieldText,
+  type JsonVal,
+} from "../shared/valueCodec";
 import { DEFAULT_ENUMS, enumsFromCompilerSource } from "../shared/btEnums";
 
 describe("valueCodec", () => {
@@ -44,6 +50,31 @@ describe("valueCodec", () => {
     expect(decodeValue(parseFieldText("a, b"))).toEqual(["a", "b"]);
     expect(decodeValue(parseFieldText('"a, b"'))).toBe("a, b");
     expect(decodeValue(parseFieldText('{"k": 1}'))).toEqual({ k: 1 });
+  });
+
+  it("keeps a comma inside quotes in one list item", () => {
+    expect(decodeValue(parseFieldText('"a, b", c'))).toEqual(["a, b", "c"]);
+    expect(decodeValue(parseFieldText('"say \\"hi, you\\"", c'))).toEqual(['say "hi, you"', "c"]);
+  });
+
+  it("reads the field of a list setting as a list, whatever is typed", () => {
+    expect(decodeValue(parseFieldText("Squeak!", true))).toEqual(["Squeak!"]);
+    expect(decodeValue(parseFieldText("Halt!, Stop right there", true))).toEqual([
+      "Halt!",
+      "Stop right there",
+    ]);
+    expect(decodeValue(parseFieldText("a, ", true))).toEqual(["a"]);
+    expect(decodeValue(parseFieldText("1, TRUE", true))).toEqual([1, true]);
+    expect(decodeValue(parseFieldText('["a, b", 2]', true))).toEqual(["a, b", 2]);
+    expect(decodeValue(parseFieldText("[]", true))).toEqual([]);
+  });
+
+  it("shows a list so that typing it back gives the same list", () => {
+    const lists: JsonVal[][] = [["Squeak!", "Squeak?"], ["one"], ["a, b", "c"], ["10", 10, true]];
+    for (const list of lists) {
+      const shown = listFieldText(encodeValue(list) as string[]);
+      expect(decodeValue(parseFieldText(shown, true))).toEqual(list);
+    }
   });
 });
 

@@ -28,7 +28,7 @@ function roundTrip(text: string): string {
   return serializeToJsonString(root, { registry, eol: detectEol(text) });
 }
 
-describe.each(["combat", "guard"])("vgstation13 %s.bt.json", (name) => {
+describe.each(["combat", "guard", "chatter"])("vgstation13 %s.bt.json", (name) => {
   const text = readTree(name);
 
   it("opens without problems", () => {

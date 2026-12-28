@@ -130,6 +130,8 @@ export function formatBtJson(value: JsonVal, eol = "\n"): string {
     const inner = indent + "  ";
     if (Array.isArray(v)) {
       if (v.length === 0) return "[]";
+      // A list of plain values, such as speech_lines, stays on its line.
+      if (v.every(isScalar)) return `[${v.map((item) => JSON.stringify(item)).join(", ")}]`;
       return `[${eol}${v.map((item) => inner + format(item, inner)).join("," + eol)}${eol}${indent}]`;
     }
     const entries = Object.entries(v);

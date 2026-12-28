@@ -5,7 +5,7 @@ export interface TypeVarsEntry {
   /** Positional params from perform() — retained for scanning but not used in the editor. */
   params: Array<{ name: string; defaultValue: string }>;
   /** Declared vars on the type — map to vars{} in the leaf/decorator node. */
-  vars: Array<{ name: string; defaultValue: string }>;
+  vars: Array<{ name: string; defaultValue: string; isList?: boolean }>;
 }
 
 export interface RawTypeInfo {
@@ -13,6 +13,8 @@ export interface RawTypeInfo {
   performParams: Array<{ name: string; defaultValue: string }> | null;
   /** Declared vars the editor does not offer; a file may still legally set them. */
   hiddenVars?: Set<string>;
+  /** Vars declared as var/list/... or given a list() default. */
+  listVars?: Set<string>;
 }
 
 export interface DmFileScanResult {
@@ -180,6 +182,11 @@ export async function parseTypeVarsFromText(
     pendingVar = null;
   };
 
+  const noteList = (varName: string, varType: string, defaultVal: string) => {
+    if (!/(^|\/)list\/$/.test(varType) && !defaultVal.startsWith("list(")) return;
+    (allTypes.get(currentType!)!.listVars ??= new Set()).add(varName);
+  };
+
   for (const rawLine of text.split(/\r?\n/)) {
     if (++lineCount % 200 === 0) await yield_();
 
@@ -254,9 +261,10 @@ export async function parseTypeVarsFromText(
           }
         }
       }
-      const varM = rawLine.match(/^\tvar\/(?:[\w/]*\/)?(\w+)(?:\s*=\s*(.+?))?\s*(?:\/\/.*)?$/);
+      const varM = rawLine.match(/^\tvar\/((?:[\w/]*\/)?)(\w+)(?:\s*=\s*(.+?))?\s*(?:\/\/.*)?$/);
       if (varM) {
-        const [, varName, defaultVal = ""] = varM;
+        const [, varType, varName, defaultVal = ""] = varM;
+        noteList(varName, varType, defaultVal);
         if (STRUCTURAL_VARS.has(varName)) {
           const info = allTypes.get(currentType)!;
           (info.hiddenVars ??= new Set()).add(varName);
@@ -279,6 +287,7 @@ export async function parseTypeVarsFromText(
       const plainVarM = !varM && rawLine.match(/^\t(\w+)\s*=\s*(.+?)\s*(?:\/\/.*)?$/);
       if (plainVarM) {
         const [, varName, defaultVal] = plainVarM;
+        noteList(varName, "", defaultVal);
         if (!STRUCTURAL_VARS.has(varName)) {
           let depth = 0;
           for (const ch of defaultVal) {
@@ -325,7 +334,7 @@ export function resolveOwnVarsChain(
   typePath: string,
   allTypes: Map<string, RawTypeInfo>,
   stopAt: string,
-): Array<{ name: string; defaultValue: string }> {
+): TypeVarsEntry["vars"] {
   const chain: string[] = [];
   let cur = typePath;
   for (;;) {
@@ -339,14 +348,20 @@ export function resolveOwnVarsChain(
 
   const merged = new Map<string, string>();
   const order: string[] = [];
+  const lists = new Set<string>();
   for (const tp of chain) {
     const info = allTypes.get(tp)!;
     for (const [name, defaultVal] of info.ownVars) {
       if (!merged.has(name)) order.push(name);
       merged.set(name, defaultVal);
     }
+    for (const name of info.listVars ?? []) lists.add(name);
   }
-  return order.map((n) => ({ name: n, defaultValue: merged.get(n)! }));
+  return order.map((n) => ({
+    name: n,
+    defaultValue: merged.get(n)!,
+    ...(lists.has(n) && { isList: true }),
+  }));
 }
 
 export function resolveTypeVars(

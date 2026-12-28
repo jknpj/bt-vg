@@ -80,6 +80,25 @@ describe("scanDmFileText", () => {
     expect(info.ownVars.get("targets")).toBe('list( "a", "b" )');
   });
 
+  it("marks vars typed as a list or defaulting to one", async () => {
+    const text = [
+      "/datum/bt_node/ai_behavior/speak_line",
+      "\tvar/list/speech_lines = null",
+      "\tvar/speak_chance = 100",
+      '\tvar/sounds = list("a")',
+      "\tvar/datum/weakref/listener",
+      "",
+    ].join("\n");
+    const result = await scanDmFileText(text, "/repo/x.dm");
+    const vars = buildTypeVars(result.rawTypeInfos)["/datum/bt_node/ai_behavior/speak_line"].vars;
+    expect(vars).toEqual([
+      { name: "speech_lines", defaultValue: "null", isList: true },
+      { name: "speak_chance", defaultValue: "100" },
+      { name: "sounds", defaultValue: 'list("a")', isList: true },
+      { name: "listener", defaultValue: "" },
+    ]);
+  });
+
   it("captures a plain subtype var-default override without the var/ prefix", async () => {
     const text = [
       "/datum/bt_node/ai_behavior/attack",

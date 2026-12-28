@@ -11,7 +11,7 @@ export type ExtMsg =
       subtrees: Array<{ typePath: string; filePath: string; jsonPath?: string; inherited?: boolean; bindings?: BtBindingDeclarations }>;
       controllers: Array<{ typePath: string; filePath: string; jsonPath?: string; inherited?: boolean; bindings?: BtBindingDeclarations }>;
     }
-  | { type: "type_vars_loaded"; typeVars: Record<string, { params: Array<{ name: string; defaultValue: string }>; vars: Array<{ name: string; defaultValue: string }> }> }
+  | { type: "type_vars_loaded"; typeVars: Record<string, { params: Array<{ name: string; defaultValue: string }>; vars: Array<{ name: string; defaultValue: string; isList?: boolean }> }> }
   | { type: "clipboard_update"; nodes: BtNode[] };
 
 /** Messages sent from the webview to the extension host */

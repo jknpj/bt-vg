@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { SUPPORTS_BINDINGS, type BtBindingDeclarations, type BtNode } from "../../../shared/types";
-import { parseFieldText } from "../../../shared/valueCodec";
+import { listFieldText, parseFieldText } from "../../../shared/valueCodec";
 import {
   BT_ABORT_POLICIES,
   BT_LABELS,
@@ -14,7 +14,7 @@ interface NodeConfigPanelProps {
   onUpdateWithBindings: (updated: BtNode, bindings: BtBindingDeclarations | undefined) => void;
   onRenameBinding: (oldName: string, newName: string) => void;
   onClose: () => void;
-  typeVars: Record<string, { params: Array<{ name: string; defaultValue: string }>; vars: Array<{ name: string; defaultValue: string }> }> | null;
+  typeVars: Record<string, { params: Array<{ name: string; defaultValue: string }>; vars: Array<{ name: string; defaultValue: string; isList?: boolean }> }> | null;
   activeSubtreeBindings: BtBindingDeclarations | undefined;
   subtreeBindings: Record<string, BtBindingDeclarations>;
 }
@@ -103,7 +103,7 @@ function NodeConfigBody({
   onUpdate: (n: BtNode) => void;
   onUpdateWithBindings: (n: BtNode, bindings: BtBindingDeclarations | undefined) => void;
   onRenameBinding: (oldName: string, newName: string) => void;
-  typeVars: Record<string, { params: Array<{ name: string; defaultValue: string }>; vars: Array<{ name: string; defaultValue: string }> }> | null;
+  typeVars: Record<string, { params: Array<{ name: string; defaultValue: string }>; vars: Array<{ name: string; defaultValue: string; isList?: boolean }> }> | null;
   activeSubtreeBindings: BtBindingDeclarations | undefined;
   subtreeBindings: Record<string, BtBindingDeclarations>;
 }) {
@@ -159,18 +159,20 @@ interface _FieldSpec {
 
 function buildVarsSpecs(
   node: Extract<BtNode, { kind: "leaf" | "decorator" }>,
-  varDecls: Array<{ name: string; defaultValue: string }>,
+  varDecls: Array<{ name: string; defaultValue: string; isList?: boolean }>,
 ): _FieldSpec[] {
   const flatValues: Record<string, string> = {};
   for (const [k, v] of Object.entries(node.vars)) {
-    flatValues[k] = Array.isArray(v) ? v.join(", ") : v;
+    flatValues[k] = Array.isArray(v) ? listFieldText(v) : v;
   }
+  const isList = (key: string) =>
+    Array.isArray(node.vars[key]) || varDecls.some((v) => v.name === key && v.isList);
 
   // Only the edited key changes: the node's other settings keep their value
   // and order, including ones the scanned type does not declare.
   const setVar = (key: string, raw: string): Record<string, string | string[]> => {
     const vars = { ...node.vars };
-    if (raw.trim()) vars[key] = parseFieldText(raw);
+    if (raw.trim()) vars[key] = parseFieldText(raw, isList(key));
     else delete vars[key];
     return vars;
   };
@@ -185,7 +187,7 @@ function buildVarsSpecs(
       updateNode: (val) => ({ ...node, vars: setVar(key, val) }),
       bindNode: (bindName) => ({ ...node, vars: { ...node.vars, [key]: `$${bindName}` } }),
       unbindNode: (restored) => {
-        return { ...node, vars: { ...node.vars, [key]: parseFieldText(restored) } };
+        return { ...node, vars: { ...node.vars, [key]: parseFieldText(restored, isList(key)) } };
       },
     };
   });
@@ -205,7 +207,7 @@ function TypedNodeConfig({
   onUpdate: (n: BtNode) => void;
   onUpdateWithBindings: (n: BtNode, bindings: BtBindingDeclarations | undefined) => void;
   onRenameBinding: (oldName: string, newName: string) => void;
-  typeVars: Record<string, { params: Array<{ name: string; defaultValue: string }>; vars: Array<{ name: string; defaultValue: string }> }> | null;
+  typeVars: Record<string, { params: Array<{ name: string; defaultValue: string }>; vars: Array<{ name: string; defaultValue: string; isList?: boolean }> }> | null;
   activeSubtreeBindings: BtBindingDeclarations | undefined;
 }) {
   const typePath = node.kind === "leaf" ? node.behaviorType : node.nodeType;
@@ -257,7 +259,7 @@ function TypedNodeConfig({
 
   const [fallbackText, setFallbackText] = useState(() =>
     Object.entries(node.vars)
-      .map(([k, v]) => `${k} = ${Array.isArray(v) ? v.join(", ") : v}`)
+      .map(([k, v]) => `${k} = ${Array.isArray(v) ? listFieldText(v) : v}`)
       .join("\n"),
   );
 
@@ -1051,6 +1053,9 @@ function TypedVarInput({
   onBlur?: () => void;
 }) {
   const ft = _inferFieldType(varName, defaultValue);
+  // The stored value drops what is still being typed (a trailing comma or
+  // space), so the field keeps the typed text until focus leaves it.
+  const [draft, setDraft] = useState<string | null>(null);
 
   if (ft === "checkbox") {
     const checked = value === "TRUE" || (value === "" && defaultValue === "TRUE");
@@ -1088,9 +1093,15 @@ function TypedVarInput({
     <input
       type="text"
       inputMode={ft === "number" ? "numeric" : undefined}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      onBlur={onBlur}
+      value={draft ?? value}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        onChange(e.target.value);
+      }}
+      onBlur={() => {
+        setDraft(null);
+        onBlur?.();
+      }}
       placeholder={placeholder}
       style={{
         ...inputStyle,

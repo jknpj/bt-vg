@@ -100,6 +100,12 @@ describe("serializeToJsonObject", () => {
 });
 
 describe("formatBtJson", () => {
+  it("keeps a list of plain values on one line", () => {
+    expect(formatBtJson({ type: "speak_line", speech_lines: ["a", "b"], speak_chance: 50 })).toBe(
+      '{\n  "type": "speak_line",\n  "speech_lines": ["a", "b"],\n  "speak_chance": 50\n}\n',
+    );
+  });
+
   it("indents by two spaces and keeps a type-only node on one line", () => {
     const text = formatBtJson({
       type: "sequence",

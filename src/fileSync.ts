@@ -309,6 +309,7 @@ async function _doScanAll(forceRefresh: boolean): Promise<ScanResult> {
           ownVars: new Map(info.ownVars),
           performParams: info.performParams,
           hiddenVars: new Set(info.hiddenVars),
+          listVars: new Set(info.listVars),
         });
         continue;
       }
@@ -316,6 +317,7 @@ async function _doScanAll(forceRefresh: boolean): Promise<ScanResult> {
         if (!existing.ownVars.has(name)) existing.ownVars.set(name, val);
       }
       for (const name of info.hiddenVars ?? []) existing.hiddenVars!.add(name);
+      for (const name of info.listVars ?? []) existing.listVars!.add(name);
       if (existing.performParams === null && info.performParams !== null) {
         existing.performParams = info.performParams;
       }
