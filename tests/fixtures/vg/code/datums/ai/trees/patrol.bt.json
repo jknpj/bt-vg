@@ -1,0 +1,10 @@
+{
+  "type": "sequence",
+  "children": [
+    {"type": "wander"},
+    {
+      "type": "subtree",
+      "subtree": "chatter"
+    }
+  ]
+}

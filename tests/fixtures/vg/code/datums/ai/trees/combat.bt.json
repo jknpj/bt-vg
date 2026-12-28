@@ -36,6 +36,7 @@
       "type": "acquire_target",
       "target_source_type": "/datum/target_source/enemies",
       "search_interval": 10
-    }
+    },
+    {"type": "wait"}
   ]
 }
