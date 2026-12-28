@@ -2,7 +2,7 @@
   "name": "bt-vg",
   "displayName": "BT/vg/",
   "description": "Visual behavior tree editor for vgstation13's .bt.json files",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "icon": "media/btvg-logo.png",
   "license": "GPL-3.0",
   "publisher": "jknpj",

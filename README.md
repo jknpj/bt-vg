@@ -27,7 +27,14 @@ Open the vgstation13 repository as the workspace folder, then open any
 - Select a node to edit its settings in the panel on the right.
 - Double-click a behavior or decorator to jump to its DM type.
 - Double-click a subtree node to open the tree it references.
-- **Save** (or Ctrl+S) writes the file.
+- A list setting such as `speech_lines` takes its items separated by commas.
+  Put an item that contains a comma in double quotes.
+- Every change goes straight into the document as an unsaved edit: the tab
+  shows it, and the JSON text open beside the graph follows it. Edits made to
+  the text show up in the graph the same way. **Save** (or Ctrl+S) writes the
+  file.
+- While the text is not valid JSON, the graph keeps the last tree that was,
+  and graph edits are refused until the text is fixed.
 
 The **BT/vg/** view in the activity bar lists every tree in the workspace.
 
@@ -92,8 +99,8 @@ behavior with children) is not shown; the bar says why.
 
 - Saving a tree you did not change leaves the file byte for byte as it was,
   provided the file is already in the house style: two-space indent, one key
-  per line, and a node that has nothing but its `type` on one line. Both trees
-  in vgstation13 are.
+  per line, a list of plain values on one line, and a node that has nothing
+  but its `type` on one line. The trees in vgstation13 are.
 - A file in another style is rewritten in the house style by its first save
   that changes something. After that, saving is stable.
 - Key order, the way each `type` was written (short or full path), line
@@ -148,3 +155,10 @@ Changes made in this fork, 2026-12-28:
   `media/btvg-icon.svg`); BehaviorTreeG's were removed.
 - The extension id, name and custom editor id were changed (`jknpj.bt-vg`,
   `btvg.editor`), so it can be installed next to BehaviorTreeG.
+- Graph edits are written to the text document as they are made, instead of
+  being held in the graph until a save. Undo and redo keys pressed in the
+  graph no longer also undo the text document.
+- A setting declared as a list in DM is edited and saved as a list, and a
+  list of plain values is written on one line.
+- The view is fitted again when a branch is attached to or removed from the
+  tree.
