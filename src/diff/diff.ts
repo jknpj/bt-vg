@@ -100,21 +100,30 @@ function diffChildren(oldKids: BtNode[], newKids: BtNode[]): DiffNode[] {
   return results;
 }
 
-// Container kinds (selector/sequence) own no fields.
+/** The settings a composite or subtree node has outside its schema. */
+function extraChanged(oldNode: BtNode, newNode: BtNode): string[] {
+  const a = "extra" in oldNode ? oldNode.extra : undefined;
+  const b = "extra" in newNode ? newNode.extra : undefined;
+  return canonicalVars(a ?? {}) === canonicalVars(b ?? {}) ? [] : ["extra"];
+}
+
 function compareOwnFields(oldNode: BtNode, newNode: BtNode): string[] {
   if (oldNode.kind !== newNode.kind) return ["kind"];
 
   switch (oldNode.kind) {
     case "selector":
     case "sequence":
-      return [];
+      return extraChanged(oldNode, newNode);
 
     case "parallel":
     case "subplan": {
       const schema = COMPOSITE_SCHEMAS[oldNode.kind] ?? [];
       const a = oldNode as unknown as Record<string, unknown>;
       const b = newNode as unknown as Record<string, unknown>;
-      return schema.filter((prop) => a[prop.key] !== b[prop.key]).map((prop) => prop.key);
+      return [
+        ...schema.filter((prop) => a[prop.key] !== b[prop.key]).map((prop) => prop.key),
+        ...extraChanged(oldNode, newNode),
+      ];
     }
 
     case "leaf": {
@@ -133,6 +142,7 @@ function compareOwnFields(oldNode: BtNode, newNode: BtNode): string[] {
       if (canonicalBindings(oldNode.bindings) !== canonicalBindings(b.bindings)) {
         changed.push("bindings");
       }
+      changed.push(...extraChanged(oldNode, newNode));
       return changed;
     }
 

@@ -4,7 +4,7 @@ export function canonicalVars(vars: Record<string, string | string[]>): string {
     .sort()
     .map((k) => {
       const v = vars[k];
-      return `${k}:${Array.isArray(v) ? v.join(",") : v}`;
+      return `${k}:${JSON.stringify(v)}`;
     })
     .join(";");
 }

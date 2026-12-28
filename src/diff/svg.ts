@@ -1,9 +1,9 @@
 import type { Node, Edge } from "@xyflow/react";
-import type { BtNode } from "../../shared/types";
+import type { BtNode, BtVars } from "../../shared/types";
 import { COMPOSITE_SCHEMAS } from "../../shared/compositeSchema";
 import { BT_LABELS } from "../../shared/btConstants";
 import { buildLayout, nodeSize } from "../../media/editor/layout/dagreLayout";
-import { rowsFor } from "../../media/editor/utils/nodeRows";
+import { lastSegment } from "../../media/editor/utils/nodeRows";
 import { shortTypePath } from "../../media/editor/utils/typeDisplay";
 import type { TypeVarsMap } from "../../media/editor/contexts/TypeVarsContext";
 import type { DiffNode, DiffStatus } from "./diff";
@@ -19,7 +19,7 @@ const KIND_STYLE: Record<string, { bg: string; border: string }> = {
   subtree: { bg: "#00292d", border: "#26C6DA" },
 };
 
-const KIND_ICON: Record<string, string> = {
+export const KIND_ICON: Record<string, string> = {
   selector: "?",
   sequence: "→",
   parallel: "⇉",
@@ -58,16 +58,20 @@ interface NodeContent {
   rows: ConfigRow[];
 }
 
-function nodeContent(
-  node: BtNode,
-  typeVars: TypeVarsMap | null | undefined,
-  resolveBinding: (v: string) => string,
-): NodeContent {
+/** One row per setting. A list is spelled out, so a change inside it shows. */
+function settingRows(vars: BtVars | undefined): ConfigRow[] {
+  return Object.entries(vars ?? {}).map(([key, value]) => ({
+    key,
+    value: Array.isArray(value) ? value.join(", ") : lastSegment(value),
+  }));
+}
+
+function nodeContent(node: BtNode): NodeContent {
   switch (node.kind) {
     case "selector":
-      return { title: "Selector", rows: [] };
+      return { title: "Selector", rows: settingRows(node.extra) };
     case "sequence":
-      return { title: "Sequence", rows: [] };
+      return { title: "Sequence", rows: settingRows(node.extra) };
 
     case "parallel":
     case "subplan": {
@@ -83,25 +87,20 @@ function nodeContent(
         else display = String(raw);
         rows.push({ key: prop.label, value: display });
       }
+      rows.push(...settingRows(node.extra));
       return { title: node.kind === "parallel" ? "Parallel" : "Subplan", rows };
     }
 
-    case "leaf": {
-      const varDecls = typeVars?.[node.behaviorType]?.vars ?? [];
-      return { title: shortTypePath(resolveBinding(node.behaviorType)), rows: rowsFor(node.vars, varDecls, resolveBinding) };
-    }
-    case "decorator": {
-      const varDecls = typeVars?.[node.nodeType]?.vars ?? [];
-      return { title: shortTypePath(resolveBinding(node.nodeType)), rows: rowsFor(node.vars, varDecls, resolveBinding) };
-    }
+    case "leaf":
+      return { title: shortTypePath(node.behaviorType), rows: settingRows(node.vars) };
+    case "decorator":
+      return { title: shortTypePath(node.nodeType), rows: settingRows(node.vars) };
 
-    case "subtree": {
-      const rows: ConfigRow[] = [{ key: "path", value: shortTypePath(resolveBinding(node.behaviorType)) }];
-      if (node.overrideId) rows.push({ key: "id", value: node.overrideId });
-      const bindingCount = node.bindings ? Object.keys(node.bindings).length : 0;
-      if (bindingCount > 0) rows.push({ key: "overrides", value: String(bindingCount) });
-      return { title: "Subtree Ref", rows };
-    }
+    case "subtree":
+      return {
+        title: "Subtree",
+        rows: [{ key: "tree", value: node.behaviorType }, ...settingRows(node.extra)],
+      };
   }
 }
 
@@ -142,16 +141,12 @@ interface DiffContent {
 }
 
 /** Content for a "changed" node: zips old vs new rows/title so specific field diffs are visible. */
-function diffContent(
-  d: DiffNode,
-  typeVars: TypeVarsMap | null | undefined,
-  resolveBinding: (v: string) => string,
-): DiffContent {
+export function diffContent(d: DiffNode): DiffContent {
   const oldNode = d.counterpart;
   if (!oldNode || oldNode.kind !== d.node.kind) {
     // Root-level kind change (the only case a DiffNode can reach us without going through
     // signature-matched pairing, which never pairs across differing kinds).
-    const newContent = nodeContent(d.node, typeVars, resolveBinding);
+    const newContent = nodeContent(d.node);
     if (!oldNode) return { title: newContent.title, rows: newContent.rows.map((r) => ({ ...r, status: "same" as const })) };
     return {
       title: newContent.title,
@@ -159,8 +154,8 @@ function diffContent(
     };
   }
 
-  const oldContent = nodeContent(oldNode, typeVars, resolveBinding);
-  const newContent = nodeContent(d.node, typeVars, resolveBinding);
+  const oldContent = nodeContent(oldNode);
+  const newContent = nodeContent(d.node);
   return {
     title: newContent.title,
     oldTitle: oldContent.title !== newContent.title ? oldContent.title : undefined,
@@ -180,11 +175,13 @@ const BASE_W = 220;
 function diffNodeSize(
   d: DiffNode,
   typeVars: TypeVarsMap | null | undefined,
-  resolveBinding: (v: string) => string,
+  _resolveBinding: (v: string) => string,
 ): { width: number; height: number } {
-  if (d.status !== "changed") return nodeSize(d.node, typeVars);
+  // nodeSize() does not count the settings it has no schema for.
+  const hasExtra = "extra" in d.node && d.node.extra !== undefined;
+  if (d.status !== "changed" && !hasExtra) return nodeSize(d.node, typeVars);
 
-  const content = diffContent(d, typeVars, resolveBinding);
+  const content = diffContent(d);
   const n = diffRowLines(content.rows);
   const titleExtra = content.oldTitle ? 14 : 0;
 
@@ -198,7 +195,7 @@ function diffNodeSize(
     case "subtree":
       return { width: BASE_W, height: Math.max(nodeSize(d.node, typeVars).height, 34 + n * 18) + titleExtra };
     default:
-      return { width: BASE_W, height: 48 + titleExtra };
+      return { width: BASE_W, height: Math.max(48, 34 + n * 18) + titleExtra };
   }
 }
 
@@ -253,7 +250,7 @@ function renderNode(
   let ty = 20;
 
   if (status === "changed") {
-    const content = diffContent(d, typeVars, resolveBinding);
+    const content = diffContent(d);
     const titleText = icon
       ? `<text x="10" y="${ty}" font-size="14" font-weight="700" fill="${style.border}">${icon}</text><text x="26" y="${ty}" font-size="12" font-weight="700" fill="#ccc">${escapeXml(truncate(content.title, 22))}</text>`
       : `<text x="10" y="${ty}" font-size="12" font-weight="700" fill="${style.border}">${escapeXml(truncate(content.title, 28))}</text>`;
@@ -286,7 +283,7 @@ function renderNode(
       }
     }
   } else {
-    const { title, rows } = nodeContent(syntheticNode, typeVars, resolveBinding);
+    const { title, rows } = nodeContent(syntheticNode);
     if (icon) {
       g += `<text x="10" y="${ty}" font-size="14" font-weight="700" fill="${style.border}">${icon}</text>`;
       g += `<text x="26" y="${ty}" font-size="12" font-weight="700" fill="#ccc">${escapeXml(truncate(title, 22))}</text>`;

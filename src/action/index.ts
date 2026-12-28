@@ -12,7 +12,7 @@ async function main(): Promise<void> {
       await runRender(token, directory);
       break;
     case "publish":
-      await runPublish(token, requireInput("file-house-key"), directory);
+      await runPublish(token);
       break;
     default:
       console.error(`unknown mode "${mode}", expected "render" or "publish"`);

@@ -1,0 +1,40 @@
+# Draws the behavior tree changes of a pull request. This is the action's own
+# end-to-end test, and the model for the workflow a game repository adds.
+#
+# It runs with a read-only token and no secrets, so it is safe on pull
+# requests from forks. The comment is posted by bt_diff_comment.yml.
+name: Behavior tree diff
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - "**/*.bt.json"
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  render:
+    name: Render behavior tree diffs
+    runs-on: ubuntu-24.04
+    steps:
+      # Only this repository checks out code here, because the action under
+      # test is the pull request's own copy. A game repository uses the
+      # action by commit SHA and needs no checkout.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Render diffs
+        uses: ./
+        with:
+          mode: render
+
+      - name: Upload the SVG drawings
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bt-diff
+          path: bt-diff-out
+          if-no-files-found: ignore

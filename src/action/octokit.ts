@@ -25,6 +25,13 @@ export function repoFromEnv(): { owner: string; repo: string } {
   return { owner, repo };
 }
 
+/** Link to the workflow run this process is part of, when it is in one. */
+export function runUrlFromEnv(): string | undefined {
+  const { GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID } = process.env;
+  if (!GITHUB_SERVER_URL || !GITHUB_REPOSITORY || !GITHUB_RUN_ID) return undefined;
+  return `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}`;
+}
+
 export function readEventPayload<T>(): T {
   return JSON.parse(fs.readFileSync(requireEnv("GITHUB_EVENT_PATH"), "utf8")) as T;
 }

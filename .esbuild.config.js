@@ -47,15 +47,7 @@ async function main() {
     format: "cjs",
   });
 
-  const localPublishCtx = await esbuild.context({
-    ...sharedConfig,
-    entryPoints: ["src/action/localPublish.ts"],
-    outfile: "dist/local-publish.js",
-    platform: "node",
-    format: "cjs",
-  });
-
-  const contexts = [extensionCtx, webviewCtx, actionCtx, cliCtx, localPublishCtx];
+  const contexts = [extensionCtx, webviewCtx, actionCtx, cliCtx];
 
   if (watch) {
     await Promise.all(contexts.map((ctx) => ctx.watch()));

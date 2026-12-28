@@ -3,19 +3,15 @@
 import * as fs from "fs";
 import * as path from "path";
 import { OctokitGithubClient } from "./github";
-import { renderPullRequestDiffs } from "./handler";
-import { createOctokit, readEventPayload, repoFromEnv } from "./octokit";
+import { buildMarkdown, renderPullRequestDiffs } from "./handler";
+import { createOctokit, readEventPayload, repoFromEnv, runUrlFromEnv } from "./octokit";
 
 interface PullRequestEvent {
   pull_request: { number: number; base: { sha: string }; head: { sha: string } };
 }
 
-/** Index of the rendered output. The SVGs live beside it as separate files. */
-export interface Manifest {
-  prNumber: number;
-  truncated: number;
-  files: Array<{ path: string; note?: string; failed?: boolean; svgFile?: string }>;
-}
+/** A job summary may be 1 MiB; this leaves room for what other steps write. */
+const MAX_SUMMARY_CHARS = 900000;
 
 export async function runRender(token: string, outDir: string): Promise<void> {
   const { owner, repo } = repoFromEnv();
@@ -34,18 +30,14 @@ export async function runRender(token: string, outDir: string): Promise<void> {
   });
 
   fs.mkdirSync(outDir, { recursive: true });
+  result.files.forEach((file, index) => {
+    if (file.svg) fs.writeFileSync(path.join(outDir, `${index}-${path.basename(file.path)}.svg`), file.svg);
+  });
 
-  const manifest: Manifest = {
-    prNumber: event.pull_request.number,
-    truncated: result.truncated,
-    files: result.files.map((file, index) => {
-      if (!file.svg) return { path: file.path, note: file.note, failed: file.failed };
-      const svgFile = `${index}.svg`;
-      fs.writeFileSync(path.join(outDir, svgFile), file.svg);
-      return { path: file.path, svgFile };
-    }),
-  };
+  const markdown = buildMarkdown(result, { artifactUrl: runUrlFromEnv(), maxChars: MAX_SUMMARY_CHARS });
+  fs.writeFileSync(path.join(outDir, "diff.md"), markdown);
+  const summaryFile = process.env.GITHUB_STEP_SUMMARY;
+  if (summaryFile && result.files.length > 0) fs.appendFileSync(summaryFile, markdown + "\n");
 
-  fs.writeFileSync(path.join(outDir, "manifest.json"), JSON.stringify(manifest, null, 2));
-  console.log(`rendered ${manifest.files.length} tree(s) to ${outDir}`);
+  console.log(`rendered ${result.files.length} tree(s) to ${outDir}`);
 }

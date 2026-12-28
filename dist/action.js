@@ -96,8 +96,8 @@ var require_graph = __commonJS({
       /**
        * Sets the label of the graph.
        */
-      setGraph(label) {
-        this._label = label;
+      setGraph(label2) {
+        this._label = label2;
         return this;
       }
       /**
@@ -1448,10 +1448,10 @@ var require_util = __commonJS({
       g.nodes().forEach((v) => simplified.setNode(v, g.node(v)));
       g.edges().forEach((e) => {
         let simpleLabel = simplified.edge(e.v, e.w) || { weight: 0, minlen: 1 };
-        let label = g.edge(e);
+        let label2 = g.edge(e);
         simplified.setEdge(e.v, e.w, {
-          weight: simpleLabel.weight + label.weight,
-          minlen: Math.max(simpleLabel.minlen, label.minlen)
+          weight: simpleLabel.weight + label2.weight,
+          minlen: Math.max(simpleLabel.minlen, label2.minlen)
         });
       });
       return simplified;
@@ -1684,11 +1684,11 @@ var require_acyclic = __commonJS({
     function run(g) {
       let fas = g.graph().acyclicer === "greedy" ? greedyFAS(g, weightFn(g)) : dfsFAS(g);
       fas.forEach((e) => {
-        let label = g.edge(e);
+        let label2 = g.edge(e);
         g.removeEdge(e);
-        label.forwardName = e.name;
-        label.reversed = true;
-        g.setEdge(e.w, e.v, label, uniqueId("rev"));
+        label2.forwardName = e.name;
+        label2.reversed = true;
+        g.setEdge(e.w, e.v, label2, uniqueId("rev"));
       });
       function weightFn(g2) {
         return (e) => {
@@ -1720,13 +1720,13 @@ var require_acyclic = __commonJS({
     }
     function undo(g) {
       g.edges().forEach((e) => {
-        let label = g.edge(e);
-        if (label.reversed) {
+        let label2 = g.edge(e);
+        if (label2.reversed) {
           g.removeEdge(e);
-          let forwardName = label.forwardName;
-          delete label.reversed;
-          delete label.forwardName;
-          g.setEdge(e.w, e.v, label, forwardName);
+          let forwardName = label2.forwardName;
+          delete label2.reversed;
+          delete label2.forwardName;
+          g.setEdge(e.w, e.v, label2, forwardName);
         }
       });
     }
@@ -1817,9 +1817,9 @@ var require_util2 = __commonJS({
     function longestPath(g) {
       var visited = {};
       function dfs(v) {
-        var label = g.node(v);
+        var label2 = g.node(v);
         if (Object.hasOwn(visited, v)) {
-          return label.rank;
+          return label2.rank;
         }
         visited[v] = true;
         let outEdgesMinLens = g.outEdges(v).map((e) => {
@@ -1832,7 +1832,7 @@ var require_util2 = __commonJS({
         if (rank === Number.POSITIVE_INFINITY) {
           rank = 0;
         }
-        return label.rank = rank;
+        return label2.rank = rank;
       }
       g.sources().forEach(dfs);
     }
@@ -1966,19 +1966,19 @@ var require_network_simplex = __commonJS({
     }
     function dfsAssignLowLim(tree, visited, nextLim, v, parent) {
       var low = nextLim;
-      var label = tree.node(v);
+      var label2 = tree.node(v);
       visited[v] = true;
       tree.neighbors(v).forEach((w) => {
         if (!Object.hasOwn(visited, w)) {
           nextLim = dfsAssignLowLim(tree, visited, nextLim, w, v);
         }
       });
-      label.low = low;
-      label.lim = nextLim++;
+      label2.low = low;
+      label2.lim = nextLim++;
       if (parent) {
-        label.parent = parent;
+        label2.parent = parent;
       } else {
-        delete label.parent;
+        delete label2.parent;
       }
       return nextLim;
     }
@@ -2092,15 +2092,15 @@ var require_parent_dummy_chains = __commonJS({
         let node = g.node(v);
         let edgeObj = node.edgeObj;
         let pathData = findPath(g, postorderNums, edgeObj.v, edgeObj.w);
-        let path3 = pathData.path;
+        let path2 = pathData.path;
         let lca = pathData.lca;
         let pathIdx = 0;
-        let pathV = path3[pathIdx];
+        let pathV = path2[pathIdx];
         let ascending = true;
         while (v !== edgeObj.w) {
           node = g.node(v);
           if (ascending) {
-            while ((pathV = path3[pathIdx]) !== lca && g.node(pathV).maxRank < node.rank) {
+            while ((pathV = path2[pathIdx]) !== lca && g.node(pathV).maxRank < node.rank) {
               pathIdx++;
             }
             if (pathV === lca) {
@@ -2108,10 +2108,10 @@ var require_parent_dummy_chains = __commonJS({
             }
           }
           if (!ascending) {
-            while (pathIdx < path3.length - 1 && g.node(pathV = path3[pathIdx + 1]).minRank <= node.rank) {
+            while (pathIdx < path2.length - 1 && g.node(pathV = path2[pathIdx + 1]).minRank <= node.rank) {
               pathIdx++;
             }
-            pathV = path3[pathIdx];
+            pathV = path2[pathIdx];
           }
           g.setParent(v, pathV);
           v = g.successors(v)[0];
@@ -2181,11 +2181,11 @@ var require_nesting_graph = __commonJS({
       }
       let top = util.addBorderNode(g, "_bt");
       let bottom = util.addBorderNode(g, "_bb");
-      let label = g.node(v);
+      let label2 = g.node(v);
       g.setParent(top, v);
-      label.borderTop = top;
+      label2.borderTop = top;
       g.setParent(bottom, v);
-      label.borderBottom = bottom;
+      label2.borderBottom = bottom;
       children.forEach((child) => {
         dfs(g, root, nodeSep, weight, height, depths, child);
         let childNode = g.node(child);
@@ -2261,9 +2261,9 @@ var require_add_border_segments = __commonJS({
       g.children().forEach(dfs);
     }
     function addBorderNode(g, prop, prefix, sg, sgNode, rank) {
-      let label = { width: 0, height: 0, rank, borderType: prop };
+      let label2 = { width: 0, height: 0, rank, borderType: prop };
       let prev = sgNode[prop][rank - 1];
-      let curr = util.addDummyNode(g, "border", label, prefix);
+      let curr = util.addDummyNode(g, "border", label2, prefix);
       sgNode[prop][rank] = curr;
       g.setParent(curr, sg);
       if (prev) {
@@ -3260,8 +3260,8 @@ var require_layout = __commonJS({
         if (edge.width && edge.height) {
           let v = g.node(e.v);
           let w = g.node(e.w);
-          let label = { rank: (w.rank - v.rank) / 2 + v.rank, e };
-          util.addDummyNode(g, "edge-proxy", label, "_ep");
+          let label2 = { rank: (w.rank - v.rank) / 2 + v.rank, e };
+          util.addDummyNode(g, "edge-proxy", label2, "_ep");
         }
       });
     }
@@ -3579,10 +3579,10 @@ var require_dist = __commonJS({
         index = skipOWS(header, index + 1, len);
         const keyStart = index;
         while (index < len) {
-          const code = header.charCodeAt(index);
-          if (code === SEMI)
+          const code2 = header.charCodeAt(index);
+          if (code2 === SEMI)
             continue parameter;
-          if (code === EQ) {
+          if (code2 === EQ) {
             const keyEnd = trailingOWS(header, keyStart, index);
             const key = header.slice(keyStart, keyEnd).toLowerCase();
             index = skipOWS(header, index + 1, len);
@@ -3590,18 +3590,18 @@ var require_dist = __commonJS({
               index++;
               let value = "";
               while (index < len) {
-                const code2 = header.charCodeAt(index++);
-                if (code2 === DQUOTE) {
+                const code3 = header.charCodeAt(index++);
+                if (code3 === DQUOTE) {
                   index = skipValue(header, index, len);
                   if (parameters[key] === void 0)
                     parameters[key] = value;
                   break;
                 }
-                if (code2 === BSLASH && index < len) {
+                if (code3 === BSLASH && index < len) {
                   value += header[index++];
                   continue;
                 }
-                value += String.fromCharCode(code2);
+                value += String.fromCharCode(code3);
               }
               continue parameter;
             }
@@ -3668,11 +3668,10 @@ function requireInput(name) {
   return value;
 }
 
-// src/action/publish.ts
-var fs2 = __toESM(require("fs"));
-var path = __toESM(require("path"));
-
 // src/action/github.ts
+function isNotFound(err) {
+  return err.status === 404;
+}
 var OctokitGithubClient = class {
   constructor(octokit) {
     this.octokit = octokit;
@@ -3682,14 +3681,18 @@ var OctokitGithubClient = class {
       this.octokit.rest.pulls.listFiles,
       { owner, repo, pull_number: prNumber, per_page: 100 }
     );
-    return files.filter((f) => f.filename.endsWith(".bt.json")).map((f) => ({ path: f.filename, status: f.status }));
+    return files.filter((f) => f.filename.endsWith(".bt.json")).map((f) => ({
+      path: f.filename,
+      status: f.status,
+      ...f.previous_filename && { previousPath: f.previous_filename }
+    }));
   }
   async fetchFileAtRef(owner, repo, filePath, ref) {
     let data;
     try {
       ({ data } = await this.octokit.rest.repos.getContent({ owner, repo, path: filePath, ref }));
     } catch (err) {
-      if (err.status === 404) return null;
+      if (isNotFound(err)) return null;
       throw err;
     }
     if (!data || typeof data !== "object" || !("content" in data) || data.type !== "file") {
@@ -3697,15 +3700,50 @@ var OctokitGithubClient = class {
     }
     return Buffer.from(data.content, "base64").toString("utf8");
   }
+  async listDirectory(owner, repo, dir, ref) {
+    let data;
+    try {
+      ({ data } = await this.octokit.rest.repos.getContent({ owner, repo, path: dir, ref }));
+    } catch (err) {
+      if (isNotFound(err)) return [];
+      throw err;
+    }
+    if (!Array.isArray(data)) return [];
+    return data.filter((entry) => entry.type === "file" && typeof entry.path === "string").map((entry) => entry.path);
+  }
+  async mergeBase(owner, repo, baseSha, headSha) {
+    const { data } = await this.octokit.rest.repos.compareCommitsWithBasehead({
+      owner,
+      repo,
+      basehead: `${baseSha}...${headSha}`
+    });
+    return data.merge_base_commit?.sha ?? baseSha;
+  }
+  async findOpenPullRequest(owner, repo, head, headSha) {
+    const pulls = await this.octokit.paginate(this.octokit.rest.pulls.list, {
+      owner,
+      repo,
+      state: "open",
+      head,
+      per_page: 100
+    });
+    const pull = pulls.find((p) => p.head.sha === headSha);
+    return pull ? { number: pull.number, baseSha: pull.base.sha, headSha: pull.head.sha } : null;
+  }
   async listIssueComments(owner, repo, issueNumber) {
-    const comments = await this.octokit.paginate(
-      this.octokit.rest.issues.listComments,
-      { owner, repo, issue_number: issueNumber, per_page: 100 }
-    );
-    return comments.map((c) => ({ id: c.id, body: c.body ?? "" }));
+    const comments = await this.octokit.paginate(this.octokit.rest.issues.listComments, {
+      owner,
+      repo,
+      issue_number: issueNumber,
+      per_page: 100
+    });
+    return comments.map((c) => ({ id: c.id, body: c.body ?? "", author: c.user?.login ?? "" }));
   }
   async createIssueComment(owner, repo, issueNumber, body) {
     await this.octokit.rest.issues.createComment({ owner, repo, issue_number: issueNumber, body });
+  }
+  async updateIssueComment(owner, repo, commentId, body) {
+    await this.octokit.rest.issues.updateComment({ owner, repo, comment_id: commentId, body });
   }
   async deleteIssueComment(owner, repo, commentId) {
     await this.octokit.rest.issues.deleteComment({ owner, repo, comment_id: commentId });
@@ -3915,10 +3953,10 @@ function shortNames(registry) {
   if (names) return names;
   const byShort = /* @__PURE__ */ new Map();
   const ambiguous = /* @__PURE__ */ new Set();
-  for (const path3 of Object.keys(registry.types)) {
-    const short = lastSegment(path3);
-    if (byShort.has(short) && byShort.get(short) !== path3) ambiguous.add(short);
-    else byShort.set(short, path3);
+  for (const path2 of Object.keys(registry.types)) {
+    const short = lastSegment(path2);
+    if (byShort.has(short) && byShort.get(short) !== path2) ambiguous.add(short);
+    else byShort.set(short, path2);
   }
   for (const short of ambiguous) byShort.delete(short);
   names = { byShort, ambiguous };
@@ -4111,7 +4149,7 @@ var crypto = __toESM(require("crypto"));
 function canonicalVars(vars) {
   return Object.keys(vars).sort().map((k) => {
     const v = vars[k];
-    return `${k}:${Array.isArray(v) ? v.join(",") : v}`;
+    return `${k}:${JSON.stringify(v)}`;
   }).join(";");
 }
 function canonicalBindings(bindings) {
@@ -4147,6 +4185,7 @@ function subtreeHash(node) {
       parts.push(`vars=${canonicalVars(node.vars)}`);
       break;
   }
+  if ("extra" in node && node.extra) parts.push(`extra=${canonicalVars(node.extra)}`);
   for (const child of getChildren(node)) parts.push(subtreeHash(child));
   return crypto.createHash("sha1").update(parts.join("|")).digest("hex");
 }
@@ -4232,18 +4271,26 @@ function diffChildren(oldKids, newKids) {
   }
   return results;
 }
+function extraChanged(oldNode, newNode) {
+  const a = "extra" in oldNode ? oldNode.extra : void 0;
+  const b = "extra" in newNode ? newNode.extra : void 0;
+  return canonicalVars(a ?? {}) === canonicalVars(b ?? {}) ? [] : ["extra"];
+}
 function compareOwnFields(oldNode, newNode) {
   if (oldNode.kind !== newNode.kind) return ["kind"];
   switch (oldNode.kind) {
     case "selector":
     case "sequence":
-      return [];
+      return extraChanged(oldNode, newNode);
     case "parallel":
     case "subplan": {
       const schema = COMPOSITE_SCHEMAS[oldNode.kind] ?? [];
       const a = oldNode;
       const b = newNode;
-      return schema.filter((prop) => a[prop.key] !== b[prop.key]).map((prop) => prop.key);
+      return [
+        ...schema.filter((prop) => a[prop.key] !== b[prop.key]).map((prop) => prop.key),
+        ...extraChanged(oldNode, newNode)
+      ];
     }
     case "leaf": {
       const b = newNode;
@@ -4260,6 +4307,7 @@ function compareOwnFields(oldNode, newNode) {
       if (canonicalBindings(oldNode.bindings) !== canonicalBindings(b.bindings)) {
         changed.push("bindings");
       }
+      changed.push(...extraChanged(oldNode, newNode));
       return changed;
     }
     case "decorator": {
@@ -4577,12 +4625,18 @@ function escapeXml(s) {
 function truncate(s, max) {
   return s.length > max ? s.slice(0, max - 1) + "\u2026" : s;
 }
-function nodeContent(node, typeVars, resolveBinding) {
+function settingRows(vars) {
+  return Object.entries(vars ?? {}).map(([key, value]) => ({
+    key,
+    value: Array.isArray(value) ? value.join(", ") : lastSegment2(value)
+  }));
+}
+function nodeContent(node) {
   switch (node.kind) {
     case "selector":
-      return { title: "Selector", rows: [] };
+      return { title: "Selector", rows: settingRows(node.extra) };
     case "sequence":
-      return { title: "Sequence", rows: [] };
+      return { title: "Sequence", rows: settingRows(node.extra) };
     case "parallel":
     case "subplan": {
       const schema = COMPOSITE_SCHEMAS[node.kind] ?? [];
@@ -4597,23 +4651,18 @@ function nodeContent(node, typeVars, resolveBinding) {
         else display = String(raw);
         rows.push({ key: prop.label, value: display });
       }
+      rows.push(...settingRows(node.extra));
       return { title: node.kind === "parallel" ? "Parallel" : "Subplan", rows };
     }
-    case "leaf": {
-      const varDecls = typeVars?.[node.behaviorType]?.vars ?? [];
-      return { title: shortTypePath(resolveBinding(node.behaviorType)), rows: rowsFor(node.vars, varDecls, resolveBinding) };
-    }
-    case "decorator": {
-      const varDecls = typeVars?.[node.nodeType]?.vars ?? [];
-      return { title: shortTypePath(resolveBinding(node.nodeType)), rows: rowsFor(node.vars, varDecls, resolveBinding) };
-    }
-    case "subtree": {
-      const rows = [{ key: "path", value: shortTypePath(resolveBinding(node.behaviorType)) }];
-      if (node.overrideId) rows.push({ key: "id", value: node.overrideId });
-      const bindingCount = node.bindings ? Object.keys(node.bindings).length : 0;
-      if (bindingCount > 0) rows.push({ key: "overrides", value: String(bindingCount) });
-      return { title: "Subtree Ref", rows };
-    }
+    case "leaf":
+      return { title: shortTypePath(node.behaviorType), rows: settingRows(node.vars) };
+    case "decorator":
+      return { title: shortTypePath(node.nodeType), rows: settingRows(node.vars) };
+    case "subtree":
+      return {
+        title: "Subtree",
+        rows: [{ key: "tree", value: node.behaviorType }, ...settingRows(node.extra)]
+      };
   }
 }
 function zipRows(oldRows, newRows) {
@@ -4634,18 +4683,18 @@ function zipRows(oldRows, newRows) {
     return { key, status: "removed", value: oldMap.get(key) };
   });
 }
-function diffContent(d, typeVars, resolveBinding) {
+function diffContent(d) {
   const oldNode = d.counterpart;
   if (!oldNode || oldNode.kind !== d.node.kind) {
-    const newContent2 = nodeContent(d.node, typeVars, resolveBinding);
+    const newContent2 = nodeContent(d.node);
     if (!oldNode) return { title: newContent2.title, rows: newContent2.rows.map((r) => ({ ...r, status: "same" })) };
     return {
       title: newContent2.title,
       rows: [{ key: "kind", status: "changed", oldValue: oldNode.kind, newValue: d.node.kind }]
     };
   }
-  const oldContent = nodeContent(oldNode, typeVars, resolveBinding);
-  const newContent = nodeContent(d.node, typeVars, resolveBinding);
+  const oldContent = nodeContent(oldNode);
+  const newContent = nodeContent(d.node);
   return {
     title: newContent.title,
     oldTitle: oldContent.title !== newContent.title ? oldContent.title : void 0,
@@ -4656,9 +4705,10 @@ function diffRowLines(rows) {
   return rows.reduce((n, r) => n + (r.status === "changed" ? 2 : 1), 0);
 }
 var BASE_W = 220;
-function diffNodeSize(d, typeVars, resolveBinding) {
-  if (d.status !== "changed") return nodeSize(d.node, typeVars);
-  const content = diffContent(d, typeVars, resolveBinding);
+function diffNodeSize(d, typeVars, _resolveBinding) {
+  const hasExtra = "extra" in d.node && d.node.extra !== void 0;
+  if (d.status !== "changed" && !hasExtra) return nodeSize(d.node, typeVars);
+  const content = diffContent(d);
   const n = diffRowLines(content.rows);
   const titleExtra = content.oldTitle ? 14 : 0;
   switch (d.node.kind) {
@@ -4671,7 +4721,7 @@ function diffNodeSize(d, typeVars, resolveBinding) {
     case "subtree":
       return { width: BASE_W, height: Math.max(nodeSize(d.node, typeVars).height, 34 + n * 18) + titleExtra };
     default:
-      return { width: BASE_W, height: 48 + titleExtra };
+      return { width: BASE_W, height: Math.max(48, 34 + n * 18) + titleExtra };
   }
 }
 function toSyntheticTree(d, ctx) {
@@ -4708,7 +4758,7 @@ function renderNode(n, typeVars, resolveBinding, diffOf) {
   g += `<rect width="4" height="${height}" fill="${style.border}"/>`;
   let ty = 20;
   if (status === "changed") {
-    const content = diffContent(d, typeVars, resolveBinding);
+    const content = diffContent(d);
     const titleText = icon ? `<text x="10" y="${ty}" font-size="14" font-weight="700" fill="${style.border}">${icon}</text><text x="26" y="${ty}" font-size="12" font-weight="700" fill="#ccc">${escapeXml(truncate(content.title, 22))}</text>` : `<text x="10" y="${ty}" font-size="12" font-weight="700" fill="${style.border}">${escapeXml(truncate(content.title, 28))}</text>`;
     g += titleText;
     ty += 18;
@@ -4738,7 +4788,7 @@ function renderNode(n, typeVars, resolveBinding, diffOf) {
       }
     }
   } else {
-    const { title, rows } = nodeContent(syntheticNode, typeVars, resolveBinding);
+    const { title, rows } = nodeContent(syntheticNode);
     if (icon) {
       g += `<text x="10" y="${ty}" font-size="14" font-weight="700" fill="${style.border}">${icon}</text>`;
       g += `<text x="26" y="${ty}" font-size="12" font-weight="700" fill="#ccc">${escapeXml(truncate(title, 22))}</text>`;
@@ -4840,6 +4890,55 @@ function renderDiffSvg(diff, typeVars) {
   return svg;
 }
 
+// src/diff/mermaid.ts
+var MAX_MERMAID_CHARS = 4e4;
+var MAX_LABEL_CHARS = 60;
+var STATUS_MARK = {
+  unchanged: "",
+  added: "+ ",
+  removed: "- ",
+  changed: "~ "
+};
+var CLASS_DEFS = [
+  "classDef added fill:#17351d,stroke:#4CAF50,stroke-width:2px,color:#e8ffe9",
+  "classDef removed fill:#3a1a1a,stroke:#f44336,stroke-width:2px,stroke-dasharray:4 3,color:#ffe8e8",
+  "classDef changed fill:#3a3115,stroke:#FFC107,stroke-width:2px,color:#fff6d8"
+];
+function mermaidText(text) {
+  const flat = text.replace(/\p{Cc}+/gu, " ");
+  const cut = flat.length > MAX_LABEL_CHARS ? flat.slice(0, MAX_LABEL_CHARS - 3) + "..." : flat;
+  return cut.replace(/[#&"<>`\\]/g, (ch) => `#${ch.charCodeAt(0)};`);
+}
+function label(d) {
+  const content = diffContent(d);
+  const icon = KIND_ICON[d.node.kind];
+  const lines = [`<b>${STATUS_MARK[d.status]}${icon ? icon + " " : ""}${mermaidText(content.title)}</b>`];
+  if (content.oldTitle) lines.push(`was ${mermaidText(content.oldTitle)}`);
+  for (const row of content.rows) {
+    const key = mermaidText(row.key);
+    if (row.status === "changed") {
+      lines.push(`${key}: ${mermaidText(row.oldValue)} #8594; ${mermaidText(row.newValue)}`);
+    } else {
+      const mark = row.status === "added" ? "+ " : row.status === "removed" ? "- " : "";
+      lines.push(`${mark}${key}: ${mermaidText(row.value)}`);
+    }
+  }
+  return lines.join("<br/>");
+}
+function renderDiffMermaid(diff) {
+  const lines = ["flowchart TD"];
+  let count = 0;
+  const visit = (d) => {
+    const id = `n${count++}`;
+    lines.push(`  ${id}["${label(d)}"]${d.status === "unchanged" ? "" : `:::${d.status}`}`);
+    for (const child of d.children) lines.push(`  ${id} --> ${visit(child)}`);
+    return id;
+  };
+  visit(diff);
+  for (const def of CLASS_DEFS) lines.push(`  ${def}`);
+  return lines.join("\n");
+}
+
 // src/diff/pipeline.ts
 var DEFAULT_MAX_NODES = 500;
 var TreeTooLargeError = class extends Error {
@@ -4855,7 +4954,16 @@ function countNodes(node) {
 function parseOrNull(text) {
   return text === null ? null : parseJsonFile(text).root;
 }
-function diffBtJsonTexts(oldText, newText, typeVars, maxNodes = DEFAULT_MAX_NODES) {
+function countStatuses(d, counts) {
+  if (d.status !== "unchanged") counts[d.status]++;
+  for (const child of d.children) countStatuses(child, counts);
+  return counts;
+}
+function subtreeNames(node) {
+  const own = node.kind === "subtree" && node.behaviorType ? [node.behaviorType] : [];
+  return [...own, ...getChildren(node).flatMap(subtreeNames)];
+}
+function diffBtJsonTexts(oldText, newText, maxNodes = DEFAULT_MAX_NODES) {
   const oldRoot = parseOrNull(oldText);
   const newRoot = parseOrNull(newText);
   for (const root of [oldRoot, newRoot]) {
@@ -4863,92 +4971,159 @@ function diffBtJsonTexts(oldText, newText, typeVars, maxNodes = DEFAULT_MAX_NODE
     const count = countNodes(root);
     if (count > maxNodes) throw new TreeTooLargeError(count, maxNodes);
   }
-  return renderDiffSvg(diffTree(oldRoot, newRoot), typeVars);
+  const diff = diffTree(oldRoot, newRoot);
+  const mermaid = renderDiffMermaid(diff);
+  return {
+    svg: renderDiffSvg(diff),
+    mermaid: mermaid.length <= MAX_MERMAID_CHARS ? mermaid : void 0,
+    counts: countStatuses(diff, { added: 0, removed: 0, changed: 0 })
+  };
 }
 
 // src/action/handler.ts
 var MAX_FILES = 25;
-var COMMENT_MARKER = "<!-- behaviortreediffbot -->";
+var COMMENT_MARKER = "<!-- bt-vg-diff -->";
+var COMMENT_AUTHOR = "github-actions[bot]";
+var MAX_COMMENT_CHARS = 6e4;
+var MAX_SIBLING_TREES = 200;
+var TREE_SUFFIX = ".bt.json";
+function dirOf(filePath) {
+  return filePath.includes("/") ? filePath.slice(0, filePath.lastIndexOf("/")) : "";
+}
+function treeName(filePath) {
+  return filePath.slice(filePath.lastIndexOf("/") + 1, -TREE_SUFFIX.length);
+}
 async function renderOne(client, ref, file) {
-  const oldText = file.status === "added" ? null : await client.fetchFileAtRef(ref.owner, ref.repo, file.path, ref.baseSha);
-  const newText = file.status === "removed" ? null : await client.fetchFileAtRef(ref.owner, ref.repo, file.path, ref.headSha);
+  const { owner, repo } = ref;
+  const oldText = file.status === "added" ? null : await client.fetchFileAtRef(owner, repo, file.previousPath ?? file.path, ref.baseSha);
+  const newText = file.status === "removed" ? null : await client.fetchFileAtRef(owner, repo, file.path, ref.headSha);
+  const status = oldText === null ? "added" : newText === null ? "removed" : "modified";
   if (oldText === null && newText === null) {
-    return { path: file.path, note: "could not read this file on either side" };
+    return { path: file.path, status, note: "could not read this file on either side" };
   }
   try {
-    return { path: file.path, svg: diffBtJsonTexts(oldText, newText) };
+    return { path: file.path, status, ...diffBtJsonTexts(oldText, newText) };
   } catch (err) {
     if (err instanceof TreeTooLargeError) {
-      return { path: file.path, note: `tree too large to render (${err.count} nodes, limit ${err.max})` };
+      return {
+        path: file.path,
+        status,
+        note: `tree too large to render (${err.count} nodes, limit ${err.max})`
+      };
     }
     const message = err instanceof Error ? err.message : String(err);
-    return { path: file.path, note: `failed to render: ${message}`, failed: true };
+    return { path: file.path, status, note: `failed to render: ${message}`, failed: true };
   }
+}
+async function usersByTree(client, ref, dir) {
+  const paths = (await client.listDirectory(ref.owner, ref.repo, dir, ref.headSha)).filter(
+    (p) => p.endsWith(TREE_SUFFIX)
+  );
+  const users = /* @__PURE__ */ new Map();
+  if (paths.length > MAX_SIBLING_TREES) return /* @__PURE__ */ new Map();
+  for (const filePath of paths) {
+    const text = await client.fetchFileAtRef(ref.owner, ref.repo, filePath, ref.headSha);
+    if (text === null) continue;
+    let names;
+    try {
+      names = subtreeNames(parseJsonFile(text).root);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      if (!users.has(name)) users.set(name, /* @__PURE__ */ new Set());
+      users.get(name).add(treeName(filePath));
+    }
+  }
+  const result = /* @__PURE__ */ new Map();
+  for (const name of users.keys()) {
+    const seen = /* @__PURE__ */ new Set();
+    const queue = [name];
+    while (queue.length > 0) {
+      for (const user of users.get(queue.pop()) ?? []) {
+        if (user === name || seen.has(user)) continue;
+        seen.add(user);
+        queue.push(user);
+      }
+    }
+    result.set(name, [...seen].sort());
+  }
+  return result;
 }
 async function renderPullRequestDiffs(client, ref) {
   const files = await client.listChangedBtJsonFiles(ref.owner, ref.repo, ref.prNumber);
+  const from = { ...ref, baseSha: await client.mergeBase(ref.owner, ref.repo, ref.baseSha, ref.headSha) };
   const rendered = [];
+  const usersByDir = /* @__PURE__ */ new Map();
   for (const file of files.slice(0, MAX_FILES)) {
-    rendered.push(await renderOne(client, ref, file));
+    const diff = await renderOne(client, from, file);
+    const dir = dirOf(file.path);
+    if (!usersByDir.has(dir)) usersByDir.set(dir, await usersByTree(client, from, dir));
+    const usedBy = usersByDir.get(dir).get(treeName(file.path));
+    rendered.push(usedBy?.length ? { ...diff, usedBy } : diff);
   }
   return { files: rendered, truncated: Math.max(0, files.length - MAX_FILES) };
 }
-function buildCommentBody(sections, truncated) {
-  const parts = [COMMENT_MARKER, "## Behavior tree diff", ...sections];
-  if (truncated > 0) parts.push(`${truncated} more changed tree(s) not shown.`);
-  return parts.join("\n\n");
+function code(text) {
+  const flat = text.replace(/\p{Cc}+/gu, " ").replace(/`/g, "'");
+  return `\`${flat.length > 300 ? flat.slice(0, 297) + "..." : flat}\``;
 }
-async function publishDiffComment(client, host, ref, result) {
-  const stale = (await client.listIssueComments(ref.owner, ref.repo, ref.prNumber)).filter(
-    (c) => c.body.includes(COMMENT_MARKER)
-  );
-  if (result.files.length > 0) {
-    const sections = [];
-    for (const file of result.files) {
-      if (file.svg) {
-        const url = await host.upload(`${file.path.replace(/[^\w.-]/g, "_")}.svg`, Buffer.from(file.svg), "image/svg+xml");
-        sections.push(
-          `### \`${file.path}\`
-<details>
-<summary>Show diff</summary>
-
-![diff](${url})
-
-</details>`
-        );
-      } else {
-        sections.push(`### \`${file.path}\`
-${file.note}`);
-      }
-    }
-    await client.createIssueComment(ref.owner, ref.repo, ref.prNumber, buildCommentBody(sections, result.truncated));
-  }
-  for (const comment of stale) {
-    await client.deleteIssueComment(ref.owner, ref.repo, comment.id);
-  }
+function countsText(counts) {
+  const parts = ["added", "removed", "changed"].filter((status) => counts[status] > 0).map((status) => `${counts[status]} ${status}`);
+  return parts.length > 0 ? parts.join(", ") : "no change to the tree itself";
 }
-
-// src/action/imageHost.ts
-var FileHouseImageHost = class {
-  constructor(apiKey, endpoint2 = "https://file.house/api/upload") {
-    this.apiKey = apiKey;
-    this.endpoint = endpoint2;
-  }
-  async upload(filename, data, contentType) {
-    const form = new FormData();
-    form.set("key", this.apiKey);
-    form.set("file", new Blob([new Uint8Array(data)], { type: contentType }), filename);
-    const response = await fetch(this.endpoint, { method: "POST", body: form });
-    if (!response.ok) {
-      throw new Error(`upload of ${filename} failed: ${response.status} ${await response.text()}`);
-    }
-    const body = await response.json();
-    if (typeof body.url !== "string") {
-      throw new Error(`upload of ${filename} returned no url: ${JSON.stringify(body)}`);
-    }
-    return body.url;
-  }
+var STATUS_TEXT = {
+  added: "New tree",
+  removed: "Deleted tree",
+  modified: "Modified"
 };
+function section(file) {
+  const lines = [`### ${code(file.path)}`];
+  if (file.counts) lines.push(`**${STATUS_TEXT[file.status]}**: ${countsText(file.counts)}.`);
+  if (file.usedBy?.length) {
+    lines.push(`Also changes ${file.usedBy.map(code).join(", ")}, which use it as a subtree.`);
+  }
+  if (file.note) lines.push(`Not drawn: ${code(file.note)}`);
+  else if (file.mermaid) lines.push("```mermaid\n" + file.mermaid + "\n```");
+  else lines.push("Too large to draw here.");
+  return lines.join("\n\n");
+}
+function buildMarkdown(result, options = {}) {
+  const maxChars = options.maxChars ?? MAX_COMMENT_CHARS;
+  const footer = [
+    "`+` added, `-` removed, `~` changed (settings show old \u2192 new). Unmarked nodes are unchanged."
+  ];
+  if (options.artifactUrl) {
+    footer.push(`Full-size SVG drawings are in the \`bt-diff\` artifact of [this run](${options.artifactUrl}).`);
+  }
+  const parts = [COMMENT_MARKER, "## Behavior tree diff"];
+  let length = parts.join("\n\n").length + footer.join("\n\n").length + 200;
+  let left = result.truncated;
+  for (const [i, file] of result.files.entries()) {
+    const text = section(file);
+    if (length + text.length > maxChars) {
+      left += result.files.length - i;
+      break;
+    }
+    parts.push(text);
+    length += text.length + 2;
+  }
+  if (left > 0) parts.push(`${left} more changed tree(s) not shown.`);
+  return [...parts, ...footer].join("\n\n");
+}
+async function publishDiffComment(client, ref, result, options = {}) {
+  const { owner, repo, prNumber } = ref;
+  const own = (await client.listIssueComments(owner, repo, prNumber)).filter(
+    (c) => c.author === COMMENT_AUTHOR && c.body.includes(COMMENT_MARKER)
+  );
+  const stale = result.files.length > 0 ? own.slice(1) : own;
+  if (result.files.length > 0) {
+    const body = buildMarkdown(result, options);
+    if (own[0]) await client.updateIssueComment(owner, repo, own[0].id, body);
+    else await client.createIssueComment(owner, repo, prNumber, body);
+  }
+  for (const comment of stale) await client.deleteIssueComment(owner, repo, comment.id);
+}
 
 // src/action/octokit.ts
 var fs = __toESM(require("fs"));
@@ -5777,8 +5952,8 @@ function isPlainObject2(value) {
 }
 var noop = () => "";
 async function fetchWrapper(requestOptions) {
-  const fetch2 = requestOptions.request?.fetch || globalThis.fetch;
-  if (!fetch2) {
+  const fetch = requestOptions.request?.fetch || globalThis.fetch;
+  if (!fetch) {
     throw new Error(
       "fetch is not set. Please pass a fetch implementation as new Octokit({ request: { fetch }}). Learn more at https://github.com/octokit/octokit.js/#fetch-missing"
     );
@@ -5794,7 +5969,7 @@ async function fetchWrapper(requestOptions) {
   );
   let fetchResponse;
   try {
-    fetchResponse = await fetch2(requestOptions.url, {
+    fetchResponse = await fetch(requestOptions.url, {
       method: requestOptions.method,
       body,
       redirect: requestOptions.request?.redirect,
@@ -8796,82 +8971,42 @@ function repoFromEnv() {
   const [owner, repo] = requireEnv("GITHUB_REPOSITORY").split("/");
   return { owner, repo };
 }
+function runUrlFromEnv() {
+  const { GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID } = process.env;
+  if (!GITHUB_SERVER_URL || !GITHUB_REPOSITORY || !GITHUB_RUN_ID) return void 0;
+  return `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}`;
+}
 function readEventPayload() {
   return JSON.parse(fs.readFileSync(requireEnv("GITHUB_EVENT_PATH"), "utf8"));
 }
 
 // src/action/publish.ts
-async function prBelongsToRun(octokit, owner, repo, prNumber, checkSuiteNodeId) {
-  const result = await octokit.graphql(
-    `query($owner:String!, $repo:String!, $prNumber:Int!) {
-      repository(owner: $owner, name: $repo) {
-        pullRequest(number: $prNumber) {
-          commits(last: 1) {
-            nodes { commit { checkSuites(first: 10) { nodes { id } } } }
-          }
-        }
-      }
-    }`,
-    { owner, repo, prNumber }
-  );
-  const commit = result.repository.pullRequest?.commits.nodes[0]?.commit;
-  return commit?.checkSuites.nodes.some(({ id }) => id === checkSuiteNodeId) ?? false;
-}
-function loadRenderResult(inDir) {
-  const manifestPath = path.join(inDir, "manifest.json");
-  if (!fs2.existsSync(manifestPath)) return null;
-  const manifest = JSON.parse(fs2.readFileSync(manifestPath, "utf8"));
-  return {
-    manifest,
-    result: {
-      truncated: manifest.truncated,
-      files: manifest.files.map((file) => ({
-        path: file.path,
-        note: file.note,
-        failed: file.failed,
-        svg: file.svgFile ? fs2.readFileSync(path.join(inDir, file.svgFile), "utf8") : void 0
-      }))
-    }
-  };
-}
-async function runPublish(token, fileHouseKey, inDir) {
+async function runPublish(token) {
   const { owner, repo } = repoFromEnv();
-  const event = readEventPayload();
-  const loaded = loadRenderResult(inDir);
-  if (!loaded) {
-    console.log("no manifest in artifact, nothing to publish");
+  const run = readEventPayload().workflow_run;
+  if (!run.head_branch || !run.head_repository) {
+    console.log("the triggering run has no head branch, nothing to publish");
     return;
   }
-  const { manifest, result } = loaded;
-  const octokit = createOctokit(token);
-  const valid = await prBelongsToRun(
-    octokit,
-    owner,
-    repo,
-    manifest.prNumber,
-    event.workflow_run.check_suite_node_id
-  );
-  if (!valid) {
-    console.error(
-      `PR #${manifest.prNumber} does not belong to check suite ${event.workflow_run.check_suite_node_id}, refusing to comment`
-    );
-    process.exit(1);
-  }
   const client = new OctokitGithubClient(
-    octokit
+    createOctokit(token)
   );
-  await publishDiffComment(
-    client,
-    new FileHouseImageHost(fileHouseKey),
-    { owner, repo, prNumber: manifest.prNumber },
-    result
-  );
-  console.log(`published diff comment on #${manifest.prNumber}`);
+  const head = `${run.head_repository.owner.login}:${run.head_branch}`;
+  const pull = await client.findOpenPullRequest(owner, repo, head, run.head_sha);
+  if (!pull) {
+    console.log(`no open pull request from ${head} at ${run.head_sha}, nothing to publish`);
+    return;
+  }
+  const ref = { owner, repo, prNumber: pull.number, baseSha: pull.baseSha, headSha: pull.headSha };
+  const result = await renderPullRequestDiffs(client, ref);
+  await publishDiffComment(client, ref, result, { artifactUrl: run.html_url });
+  console.log(`published the diff of ${result.files.length} tree(s) on #${pull.number}`);
 }
 
 // src/action/render.ts
-var fs3 = __toESM(require("fs"));
-var path2 = __toESM(require("path"));
+var fs2 = __toESM(require("fs"));
+var path = __toESM(require("path"));
+var MAX_SUMMARY_CHARS = 9e5;
 async function runRender(token, outDir) {
   const { owner, repo } = repoFromEnv();
   const event = readEventPayload();
@@ -8885,19 +9020,15 @@ async function runRender(token, outDir) {
     baseSha: event.pull_request.base.sha,
     headSha: event.pull_request.head.sha
   });
-  fs3.mkdirSync(outDir, { recursive: true });
-  const manifest = {
-    prNumber: event.pull_request.number,
-    truncated: result.truncated,
-    files: result.files.map((file, index) => {
-      if (!file.svg) return { path: file.path, note: file.note, failed: file.failed };
-      const svgFile = `${index}.svg`;
-      fs3.writeFileSync(path2.join(outDir, svgFile), file.svg);
-      return { path: file.path, svgFile };
-    })
-  };
-  fs3.writeFileSync(path2.join(outDir, "manifest.json"), JSON.stringify(manifest, null, 2));
-  console.log(`rendered ${manifest.files.length} tree(s) to ${outDir}`);
+  fs2.mkdirSync(outDir, { recursive: true });
+  result.files.forEach((file, index) => {
+    if (file.svg) fs2.writeFileSync(path.join(outDir, `${index}-${path.basename(file.path)}.svg`), file.svg);
+  });
+  const markdown = buildMarkdown(result, { artifactUrl: runUrlFromEnv(), maxChars: MAX_SUMMARY_CHARS });
+  fs2.writeFileSync(path.join(outDir, "diff.md"), markdown);
+  const summaryFile = process.env.GITHUB_STEP_SUMMARY;
+  if (summaryFile && result.files.length > 0) fs2.appendFileSync(summaryFile, markdown + "\n");
+  console.log(`rendered ${result.files.length} tree(s) to ${outDir}`);
 }
 
 // src/action/index.ts
@@ -8910,7 +9041,7 @@ async function main() {
       await runRender(token, directory);
       break;
     case "publish":
-      await runPublish(token, requireInput("file-house-key"), directory);
+      await runPublish(token);
       break;
     default:
       console.error(`unknown mode "${mode}", expected "render" or "publish"`);

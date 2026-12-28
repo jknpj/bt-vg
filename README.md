@@ -113,10 +113,49 @@ behavior with children) is not shown; the bar says why.
 tgstation's binding slots and override ids have no meaning to vgstation13's
 compiler, so the controls for them are hidden.
 
-The pull request diff renderer inherited from BehaviorTreeG (`action.yml`,
-`src/action`, `src/cli`, `src/diff`) still builds and reads this format, but it
-has not been tried against vgstation13 and is left out of the extension
-package.
+## Pull request diffs
+
+This repository is also a GitHub Action. For every `.bt.json` a pull request
+changes, it draws the tree with the added, removed and changed nodes marked,
+and each changed setting with its old and new value. A tree that other trees
+use as a subtree lists them, since it changes them too.
+
+The drawing is a Mermaid diagram, which GitHub renders itself, so no image is
+uploaded anywhere and no secret is needed. The same diff as full-size SVG
+files is left in the run's `bt-diff` artifact.
+
+The action has two modes, for two workflows:
+
+- `mode: render`, on `pull_request`. Writes the diff to the job summary and
+  the SVG files to `bt-diff-out`. It needs `contents: read` and
+  `pull-requests: read`, so it works with the read-only token a pull request
+  from a fork gets.
+- `mode: publish`, on `workflow_run` after the first workflow. Keeps one
+  comment with the diff on the pull request, and needs
+  `pull-requests: write`. It trusts nothing the first run produced: it finds
+  the pull request from the run's branch and commit and draws the diff again
+  from the files it reads through the API. GitHub only starts this workflow
+  from the copy on the default branch.
+
+The action reads files through the API and runs no code from the pull
+request, so neither workflow needs a checkout. Use it by commit SHA:
+
+```yaml
+      - uses: jknpj/bt-vg@<commit SHA>
+        with:
+          mode: render
+```
+
+[`bt_diff.yml`](.github/workflows/bt_diff.yml) and
+[`bt_diff_comment.yml`](.github/workflows/bt_diff_comment.yml) are this
+repository's own copies; they check the code out only because the action they
+test is the one in the checkout.
+
+The same diff is available locally:
+
+```sh
+node dist/bt-diff.js old.bt.json new.bt.json -o diff.svg   # or -o diff.md
+```
 
 ## Building
 
@@ -162,3 +201,9 @@ Changes made in this fork, 2026-12-28:
   list of plain values is written on one line.
 - The view is fitted again when a branch is attached to or removed from the
   tree.
+- The pull request diff action reads vgstation13's format, also draws the
+  diff as a Mermaid diagram, and writes it to the job summary. It no longer
+  uploads images to file.house or takes a key for it, keeps one comment
+  instead of replacing it, only edits comments made by the workflow token,
+  measures the diff from the merge base, and in publish mode draws the diff
+  again instead of reading the first run's artifact.

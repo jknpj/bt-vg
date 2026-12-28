@@ -34,6 +34,8 @@ export function subtreeHash(node: BtNode): string {
       break;
   }
 
+  if ("extra" in node && node.extra) parts.push(`extra=${canonicalVars(node.extra)}`);
+
   for (const child of getChildren(node)) parts.push(subtreeHash(child));
 
   return crypto.createHash("sha1").update(parts.join("|")).digest("hex");

@@ -1,0 +1,36 @@
+# Keeps one comment with the behavior tree diff on the pull request.
+#
+# workflow_run runs the default branch's copy of this file with a token that
+# may write, even for a pull request from a fork. So nothing from the pull
+# request is executed or trusted here: no pull request code is checked out,
+# no artifact is downloaded, and the action draws the diff again from the
+# file contents it reads through the API.
+name: Behavior tree diff comment
+
+on:
+  workflow_run:
+    workflows: ["Behavior tree diff"]
+    types: [completed]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  comment:
+    name: Post behavior tree diff comment
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      # The default branch, not the pull request: the action that runs with
+      # the write token is the reviewed one.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Comment
+        uses: ./
+        with:
+          mode: publish
