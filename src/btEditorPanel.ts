@@ -38,7 +38,12 @@ export class BtEditorPanel {
 
   private _subtrees: SubtreeDescriptor[] = [];
   private _scan: ScanResult | undefined;
-  private _isDirtyMirror = false;
+  /** The document text the webview's tree was drawn from, or last written as. */
+  private _shownText: string | undefined;
+  /** Set while the document's text does not parse and the graph shows the last text that did. */
+  private _textBroken = false;
+  /** Document reads and writes, run one at a time in the order they were asked for. */
+  private _queue: Promise<void> = Promise.resolve();
 
   static readonly CACHE_SCAN = "btvg.scanCache";
 
@@ -51,34 +56,16 @@ export class BtEditorPanel {
     this._panel.webview.html = this._buildHtml();
     this._panel.onDidDispose(() => this.dispose(), null, this._disposables);
 
-    // Live sync: follow edits made to the file as text.
+    // Live sync: the graph follows the document, however it was changed.
+    const follow = debounce(() => this._enqueue(() => this._followDocument()), 300);
     this._disposables.push(
-      vscode.workspace.onDidChangeTextDocument(
-        debounce((e: vscode.TextDocumentChangeEvent) => {
-          if (e.document.uri.toString() !== this._uri.toString() || !this._subtrees[0]) return;
-
-          if (this._isDirtyMirror) {
-            vscode.window.showInformationMessage(
-              "BT/vg/: file changed externally — your unsaved edits are preserved.",
-            );
-            return;
-          }
-
-          try {
-            const { root } = parseJsonFile(e.document.getText(), this._parseOptions());
-            this._subtrees = [{ ...this._subtrees[0], root }];
-            this._post({
-              type: "file_changed",
-              subtrees: this._subtrees,
-              activeIndex: 0,
-              problems: this._problemsFor(root),
-            });
-          } catch (err) {
-            // The text is mid-edit: keep the last good tree and say why.
-            this._post({ type: "problems", problems: [errorText(err)] });
-          }
-        }, 300),
-      ),
+      vscode.workspace.onDidChangeTextDocument((e) => {
+        // Checked before the debounce: a change to any other document must not reset the timer.
+        if (e.document.uri.toString() === this._uri.toString()) follow();
+      }),
+      vscode.workspace.onDidSaveTextDocument((doc) => {
+        if (doc.uri.toString() === this._uri.toString()) this._post({ type: "dirty", dirty: false });
+      }),
     );
 
     this._panel.webview.onDidReceiveMessage(
@@ -122,24 +109,86 @@ export class BtEditorPanel {
     return problems;
   }
 
+  // ── Document sync ─────────────────────────────────────────────────────────
+
+  private _enqueue(task: () => Promise<void>): void {
+    this._queue = this._queue.then(task).catch((e) => {
+      BtEditorPanel.outputChannel.appendLine(`[sync] ${errorText(e)}`);
+    });
+  }
+
+  /** Redraws the graph when the document no longer says what the graph shows. */
+  private async _followDocument(force = false): Promise<void> {
+    if (!this._subtrees[0]) return this._openFile(false);
+    const doc = await vscode.workspace.openTextDocument(this._uri);
+    this._post({ type: "dirty", dirty: doc.isDirty });
+    const text = doc.getText();
+    if (text === this._shownText && !force) {
+      // Back to the text the graph shows, so the parse error no longer applies.
+      if (this._textBroken) {
+        this._textBroken = false;
+        this._post({ type: "problems", problems: this._problemsFor(this._subtrees[0].root) });
+      }
+      return;
+    }
+
+    let problems: string[];
+    try {
+      const { root } = parseJsonFile(text, this._parseOptions());
+      this._subtrees = [{ ...this._subtrees[0], root }];
+      this._shownText = text;
+      this._textBroken = false;
+      problems = this._problemsFor(root);
+    } catch (err) {
+      // The text is mid-edit: keep the last good tree and say why.
+      problems = [errorText(err)];
+      this._textBroken = true;
+      if (!force) {
+        this._post({ type: "problems", problems });
+        return;
+      }
+    }
+    this._post({ type: "file_changed", subtrees: this._subtrees, activeIndex: 0, problems });
+  }
+
+  /** Writes a tree made in the graph into the document, and saves it when asked to. */
+  private async _applyTree(index: number, root: BtNode, save: boolean): Promise<void> {
+    const descriptor = this._subtrees[index];
+    if (!descriptor) return;
+    const doc = await vscode.workspace.openTextDocument(this._uri);
+    if (doc.getText() !== this._shownText) {
+      // The text changed, or stopped parsing, after the graph was drawn from
+      // it. Writing the graph's tree now would throw that text away.
+      vscode.window.showWarningMessage(
+        "BT/vg/: the text of this file changed under the graph, so the last graph edit was not applied.",
+      );
+      await this._followDocument(true);
+      return;
+    }
+    this._subtrees[index] = { ...descriptor, root };
+    await writeSubtreeToFile(descriptor, root, this._scan, save);
+    this._shownText = doc.getText();
+    this._post({ type: "problems", problems: this._problemsFor(root) });
+  }
+
   // ── File opening ──────────────────────────────────────────────────────────
 
-  private async _openFile() {
+  private async _openFile(announce = true) {
     const name = path.basename(this._uri.fsPath, ".bt.json");
     let root: BtNode;
     try {
       const doc = await vscode.workspace.openTextDocument(this._uri);
       ({ root } = parseJsonFile(doc.getText(), this._parseOptions()));
+      this._shownText = doc.getText();
     } catch (e) {
       const problem = `Cannot show ${path.basename(this._uri.fsPath)}: ${errorText(e)}`;
-      vscode.window.showErrorMessage(`BT/vg/: ${problem}`);
+      if (announce) vscode.window.showErrorMessage(`BT/vg/: ${problem}`);
       this._subtrees = [];
       this._post({ type: "init", subtrees: [], activeIndex: 0, problems: [problem] });
       return;
     }
 
     this._subtrees = [{ typePath: name, jsonPath: this._uri.fsPath, root }];
-    this._isDirtyMirror = false;
     this._post({
       type: "init",
       subtrees: this._subtrees,
@@ -182,15 +231,13 @@ export class BtEditorPanel {
       case "select_subtree":
         break;
 
-      case "save_ast": {
-        const descriptor = this._subtrees[msg.index];
-        if (!descriptor) return;
-        this._subtrees[msg.index] = { ...descriptor, root: msg.root };
-        await writeSubtreeToFile(descriptor, msg.root, this._scan);
-        this._isDirtyMirror = false;
-        this._post({ type: "problems", problems: this._problemsFor(msg.root) });
+      case "edit_ast":
+        this._enqueue(() => this._applyTree(msg.index, msg.root, false));
         break;
-      }
+
+      case "save_ast":
+        this._enqueue(() => this._applyTree(msg.index, msg.root, true));
+        break;
 
       case "reveal_in_file":
         await vscode.commands.executeCommand("vscode.openWith", this._uri, "default");
@@ -250,10 +297,6 @@ export class BtEditorPanel {
         editor.selection = new vscode.Selection(pos, pos);
         break;
       }
-
-      case "set_dirty":
-        this._isDirtyMirror = msg.dirty;
-        break;
 
       case "copy_nodes":
         BtEditorPanel._sharedClipboard = msg.nodes;

@@ -3,6 +3,7 @@ import * as path from "path";
 import * as cp from "child_process";
 import type { BtNode, SubtreeDescriptor } from "../shared/types";
 import { formatBtJson, serializeToJsonString } from "./serializer/btJsonSerializer";
+import { changedSpan } from "./textEdit";
 import type { RawTypeInfo, TypeVarsEntry as _TypeVarsEntry } from "./dmScan";
 import { scanDmFileText, buildNodeRegistry, buildTypeVars } from "./dmScan";
 import { DEFAULT_ENUMS, enumsFromCompilerSource, type BtEnumTables } from "../shared/btEnums";
@@ -10,14 +11,14 @@ import type { NodeRegistry } from "../shared/nodeRegistry";
 
 export type { TypeVarsEntry } from "./dmScan";
 
-// Save a mutated AST to its .bt.json file.
-
-// Writes a mutated BtNode back to the descriptor's .bt.json file using
-// WorkspaceEdit so VS Code undo history is preserved.
+// Writes a mutated BtNode into the descriptor's .bt.json document using
+// WorkspaceEdit so VS Code undo history is preserved, and saves the document
+// when asked to.
 export async function writeSubtreeToFile(
   descriptor: SubtreeDescriptor,
   root: BtNode,
   scan: Pick<ScanResult, "nodeTypes" | "enums"> | undefined,
+  save: boolean,
 ): Promise<void> {
   if (!descriptor.jsonPath) {
     vscode.window.showErrorMessage(
@@ -27,8 +28,6 @@ export async function writeSubtreeToFile(
   }
 
   const uri = vscode.Uri.file(descriptor.jsonPath);
-  // The edit is applied with the document's own line endings, so "\n" here
-  // does not turn a CRLF checkout into LF.
   const jsonText = serializeToJsonString(root, {
     registry: scan && { types: scan.nodeTypes },
     enums: scan?.enums,
@@ -39,13 +38,22 @@ export async function writeSubtreeToFile(
   try {
     const doc = await vscode.workspace.openTextDocument(uri);
     const current = doc.getText();
-    // Saving an unchanged tree must leave the file byte for byte as it was.
-    if (current.replace(/\r\n/g, "\n") === jsonText) {
-      if (doc.isDirty) await doc.save();
+    // Written with the document's own line endings, so a CRLF checkout stays CRLF.
+    const next =
+      doc.eol === vscode.EndOfLine.CRLF ? jsonText.replace(/\n/g, "\r\n") : jsonText;
+    // An unchanged tree must leave the file byte for byte as it was.
+    if (current === next) {
+      if (save && doc.isDirty) await doc.save();
       return;
     }
-    const fullRange = new vscode.Range(new vscode.Position(0, 0), doc.positionAt(current.length));
-    edit.replace(uri, fullRange, jsonText);
+    // Only the span that differs is replaced, so a text editor showing the
+    // same file keeps its cursor and scroll position.
+    const span = changedSpan(current, next);
+    edit.replace(
+      uri,
+      new vscode.Range(doc.positionAt(span.start), doc.positionAt(span.end)),
+      span.text,
+    );
   } catch {
     // File not yet open, so create it fresh.
     edit.createFile(uri, { overwrite: true });
@@ -53,8 +61,10 @@ export async function writeSubtreeToFile(
   }
 
   await vscode.workspace.applyEdit(edit);
-  const savedDoc = await vscode.workspace.openTextDocument(uri);
-  await savedDoc.save();
+  if (save) {
+    const savedDoc = await vscode.workspace.openTextDocument(uri);
+    await savedDoc.save();
+  }
 }
 
 // Write a minimal empty selector .bt.json file.

@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import {
   applyNodeChanges,
   applyEdgeChanges,
@@ -171,19 +171,27 @@ export function useBtEditor() {
     });
   }, []);
 
+  // The tree the host's document holds. Any other root is an edit made here.
+  const hostRoot = useRef<BtNode | undefined>(undefined);
+
   const handleExtMsg = useCallback(
     (msg: ExtMsg) => {
       switch (msg.type) {
         case "init":
+          hostRoot.current = msg.subtrees[msg.activeIndex]?.root;
           setState((s) => ({ ...s, isDirty: false, problems: msg.problems }));
           rebuildLayout(msg.subtrees, msg.activeIndex);
           break;
         case "file_changed":
+          hostRoot.current = msg.subtrees[msg.activeIndex]?.root;
           setState((s) => ({ ...s, problems: msg.problems }));
           rebuildLayout(msg.subtrees, msg.activeIndex);
           break;
         case "problems":
           setState((s) => ({ ...s, problems: msg.problems }));
+          break;
+        case "dirty":
+          setState((s) => ({ ...s, isDirty: msg.dirty }));
           break;
         case "behaviors_loaded":
           setState((s) => ({ ...s, behaviors: msg.behaviors }));
@@ -209,6 +217,15 @@ export function useBtEditor() {
 
   const { postMessage } = useVsCodeMessage(handleExtMsg);
 
+  // Every change to the tree goes to the document at once, so the text and
+  // the graph never hold different unsaved edits.
+  const activeRoot = state.subtrees[state.activeIndex]?.root;
+  useEffect(() => {
+    if (!activeRoot || activeRoot === hostRoot.current) return;
+    hostRoot.current = activeRoot;
+    postMessage({ type: "edit_ast", index: state.activeIndex, root: activeRoot });
+  }, [activeRoot, state.activeIndex, postMessage]);
+
   const selectSubtree = useCallback(
     (index: number) => {
       postMessage({ type: "select_subtree", index });
@@ -226,7 +243,6 @@ export function useBtEditor() {
           ? s.subtrees.map((st, i) => i === index ? { ...st, bindings: pruned } : st)
           : s.subtrees;
         postMessage({ type: "save_ast", index, root, bindings: pruned });
-        postMessage({ type: "set_dirty", dirty: false });
         return { ...s, subtrees: newSubtrees, isDirty: false };
       });
     },
@@ -321,7 +337,6 @@ export function useBtEditor() {
           future: [],
         };
       });
-      postMessage({ type: "set_dirty", dirty: true });
     },
     [postMessage],
   );
@@ -349,7 +364,6 @@ export function useBtEditor() {
           future: [],
         };
       });
-      postMessage({ type: "set_dirty", dirty: true });
     },
     [postMessage],
   );
@@ -381,7 +395,6 @@ export function useBtEditor() {
           future: [],
         };
       });
-      postMessage({ type: "set_dirty", dirty: true });
     },
     [postMessage],
   );
@@ -426,7 +439,6 @@ export function useBtEditor() {
           future: [],
         };
       });
-      postMessage({ type: "set_dirty", dirty: true });
     },
     [postMessage],
   );
@@ -451,7 +463,6 @@ export function useBtEditor() {
           future: [],
         };
       });
-      postMessage({ type: "set_dirty", dirty: true });
     },
     [postMessage],
   );
@@ -598,7 +609,6 @@ export function useBtEditor() {
             future: [],
           };
         });
-        postMessage({ type: "set_dirty", dirty: true });
         return;
       }
 
@@ -673,7 +683,6 @@ export function useBtEditor() {
             future: [],
           };
         });
-        postMessage({ type: "set_dirty", dirty: true });
         return;
       }
 
@@ -765,7 +774,6 @@ export function useBtEditor() {
           future: [],
         };
       });
-      postMessage({ type: "set_dirty", dirty: true });
     },
     [postMessage],
   );
@@ -833,7 +841,6 @@ export function useBtEditor() {
           future: [],
         };
       });
-      postMessage({ type: "set_dirty", dirty: true });
     },
     [postMessage],
   );
@@ -913,7 +920,6 @@ export function useBtEditor() {
           future: [],
         };
       });
-      postMessage({ type: "set_dirty", dirty: true });
     },
     [postMessage],
   );
@@ -969,7 +975,6 @@ export function useBtEditor() {
           future: [],
         };
       });
-      postMessage({ type: "set_dirty", dirty: true });
     },
     [postMessage],
   );
@@ -1067,7 +1072,6 @@ export function useBtEditor() {
           future: [],
         };
       });
-      postMessage({ type: "set_dirty", dirty: true });
     },
     [postMessage],
   );
@@ -1119,7 +1123,6 @@ export function useBtEditor() {
           future: [],
         };
       });
-      postMessage({ type: "set_dirty", dirty: true });
     },
     [postMessage],
   );

@@ -107,10 +107,14 @@ function BtEditorInner() {
         const sub = state.subtrees[state.activeIndex];
         if (sub) saveAst(state.activeIndex, sub.root);
       } else if (mod && e.key === "z" && !e.shiftKey) {
+        // VS Code also binds this key: left to it, the text document would be
+        // undone on top of the undo done here.
+        e.stopPropagation();
         if (inField) return;
         e.preventDefault();
         undo();
       } else if (mod && (e.key === "y" || (e.key === "z" && e.shiftKey))) {
+        e.stopPropagation();
         if (inField) return;
         e.preventDefault();
         redo();
@@ -145,8 +149,9 @@ function BtEditorInner() {
         }
       }
     };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
+    // Capture phase, to run before the listener VS Code puts on this window.
+    window.addEventListener("keydown", handler, true);
+    return () => window.removeEventListener("keydown", handler, true);
   }, [saveAst, undo, redo, copyNodes, addPendingNode, screenToFlowPosition, onNodesChange, state]);
 
   // ReactFlow handles single/multi-selection natively; no manual tracking needed.
