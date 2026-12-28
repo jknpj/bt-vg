@@ -7,11 +7,14 @@ export const MAX_MERMAID_CHARS = 40000;
 
 const MAX_LABEL_CHARS = 60;
 
+// A non-breaking space, so a mark is never left alone on a wrapped line.
+const NBSP = "#160;";
+
 const STATUS_MARK: Record<DiffStatus, string> = {
   unchanged: "",
-  added: "+ ",
-  removed: "- ",
-  changed: "~ ",
+  added: "+" + NBSP,
+  removed: "-" + NBSP,
+  changed: "~" + NBSP,
 };
 
 // Unchanged nodes keep the theme's own colours, so they read on light and dark pages.
@@ -42,7 +45,7 @@ function label(d: DiffNode): string {
     if (row.status === "changed") {
       lines.push(`${key}: ${mermaidText(row.oldValue)} #8594; ${mermaidText(row.newValue)}`);
     } else {
-      const mark = row.status === "added" ? "+ " : row.status === "removed" ? "- " : "";
+      const mark = row.status === "added" ? "+" + NBSP : row.status === "removed" ? "-" + NBSP : "";
       lines.push(`${mark}${key}: ${mermaidText(row.value)}`);
     }
   }

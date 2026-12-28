@@ -4893,11 +4893,12 @@ function renderDiffSvg(diff, typeVars) {
 // src/diff/mermaid.ts
 var MAX_MERMAID_CHARS = 4e4;
 var MAX_LABEL_CHARS = 60;
+var NBSP = "#160;";
 var STATUS_MARK = {
   unchanged: "",
-  added: "+ ",
-  removed: "- ",
-  changed: "~ "
+  added: "+" + NBSP,
+  removed: "-" + NBSP,
+  changed: "~" + NBSP
 };
 var CLASS_DEFS = [
   "classDef added fill:#17351d,stroke:#4CAF50,stroke-width:2px,color:#e8ffe9",
@@ -4919,7 +4920,7 @@ function label(d) {
     if (row.status === "changed") {
       lines.push(`${key}: ${mermaidText(row.oldValue)} #8594; ${mermaidText(row.newValue)}`);
     } else {
-      const mark = row.status === "added" ? "+ " : row.status === "removed" ? "- " : "";
+      const mark = row.status === "added" ? "+" + NBSP : row.status === "removed" ? "-" + NBSP : "";
       lines.push(`${mark}${key}: ${mermaidText(row.value)}`);
     }
   }
