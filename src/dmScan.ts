@@ -1,4 +1,6 @@
 // Pure DM source scanning: using regex to get it all
+import { NODE_ROOT, type NodeRegistry } from "../shared/nodeRegistry";
+
 export interface TypeVarsEntry {
   /** Positional params from perform() — retained for scanning but not used in the editor. */
   params: Array<{ name: string; defaultValue: string }>;
@@ -9,6 +11,8 @@ export interface TypeVarsEntry {
 export interface RawTypeInfo {
   ownVars: Map<string, string>;
   performParams: Array<{ name: string; defaultValue: string }> | null;
+  /** Declared vars the editor does not offer; a file may still legally set them. */
+  hiddenVars?: Set<string>;
 }
 
 export interface DmFileScanResult {
@@ -45,6 +49,20 @@ export const STRUCTURAL_VARS = new Set([
   "is_polled",
   "node_type",
   "failed_last_perform",
+  // vgstation13 runtime state on the shared base types.
+  "execution_index",
+  "last_execution_index",
+  "running_child_index",
+  "next_loop_time",
+  "secondary_ready_at",
+  "secondary_phase_seeded",
+  "secondary_running",
+  "ticking_child",
+  "last_poll_time",
+  "async_running",
+  "async_result",
+  "async_token",
+  "override_node",
 ]);
 
 /** Regex-scan a single .dm file's text for BT declarations, refs, and type vars. */
@@ -239,7 +257,10 @@ export async function parseTypeVarsFromText(
       const varM = rawLine.match(/^\tvar\/(?:[\w/]*\/)?(\w+)(?:\s*=\s*(.+?))?\s*(?:\/\/.*)?$/);
       if (varM) {
         const [, varName, defaultVal = ""] = varM;
-        if (!STRUCTURAL_VARS.has(varName)) {
+        if (STRUCTURAL_VARS.has(varName)) {
+          const info = allTypes.get(currentType)!;
+          (info.hiddenVars ??= new Set()).add(varName);
+        } else {
           // Count unmatched open parens — if > 0 the value spans multiple lines
           let depth = 0;
           for (const ch of defaultVal) {
@@ -355,6 +376,25 @@ export function resolveTypeVars(
 
   // Decorators: no perform params, only ownVars
   return { params: [], vars: resolveOwnVarsChain(typePath, allTypes, stopAt) };
+}
+
+/**
+ * Every /datum/bt_node type with the vars it declares or inherits: what a
+ * .bt.json node may name as its type and set as its settings.
+ */
+export function buildNodeRegistry(allTypes: Map<string, RawTypeInfo>): NodeRegistry {
+  const types: Record<string, string[]> = {};
+  for (const typePath of allTypes.keys()) {
+    if (typePath !== NODE_ROOT && !typePath.startsWith(NODE_ROOT + "/")) continue;
+    const vars = new Set<string>();
+    for (let cur = typePath; cur.startsWith(NODE_ROOT); cur = cur.slice(0, cur.lastIndexOf("/"))) {
+      const info = allTypes.get(cur);
+      for (const name of info?.ownVars.keys() ?? []) vars.add(name);
+      for (const name of info?.hiddenVars ?? []) vars.add(name);
+    }
+    types[typePath] = [...vars].sort();
+  }
+  return { types };
 }
 
 /** Resolve the final typeVars map (Phase 5 of the workspace scan) from merged per-type raw info. */

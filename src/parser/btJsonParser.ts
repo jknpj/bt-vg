@@ -1,139 +1,200 @@
-import type { BtBindingDeclarations, BtNode } from "../../shared/types";
+import type { BtNode, BtVars } from "../../shared/types";
 import { COMPOSITE_SCHEMAS } from "../../shared/compositeSchema";
+import { DEFAULT_ENUMS, enumIdFor, enumToDefine, type BtEnumTables } from "../../shared/btEnums";
+import { encodeValue, type JsonVal } from "../../shared/valueCodec";
+import {
+  lastSegment,
+  nodeCategory,
+  resolveNodeType,
+  type NodeRegistry,
+} from "../../shared/nodeRegistry";
 
-// JSON node shapes (as written in .bt.json files)
-
-type JsonVal = string | number | boolean | null | JsonVal[] | { [k: string]: JsonVal };
 type JsonObj = { [k: string]: JsonVal };
+type CompositeKind = "selector" | "sequence" | "parallel" | "subplan";
 
-// Scalar conversion helpers
+const COMPOSITE_KINDS: readonly string[] = ["selector", "sequence", "parallel", "subplan"];
 
-/** Convert a JSON scalar (string/number/bool) to the string form stored in BtNode. */
-function scalarToString(v: JsonVal): string {
-  if (v === true) return "TRUE";
-  if (v === false) return "FALSE";
-  if (typeof v === "number") return String(v);
-  if (typeof v === "string") return v;
-  throw new Error(`Unexpected scalar value: ${JSON.stringify(v)}`);
+export interface ParseOptions {
+  /** Node types scanned from the DM sources. Without it, types are not checked. */
+  registry?: NodeRegistry;
+  enums?: BtEnumTables;
 }
 
-/** Convert a JSON config value to BtNode's string | string[] form. */
-function configValueToNode(v: JsonVal): string | string[] {
-  if (Array.isArray(v)) return v.map(scalarToString);
-  return scalarToString(v);
-}
-
-// Recursive node parser
-
-function parseNode(obj: JsonObj): BtNode {
-  const type = obj["type"] as string;
-
-  switch (type) {
-    case "selector":
-    case "sequence": {
-      const children = ((obj["children"] as JsonVal[]) ?? []).map((c) => parseNode(c as JsonObj));
-      return { kind: type as "selector" | "sequence", children };
-    }
-
-    case "parallel":
-    case "subplan": {
-      const children = ((obj["children"] as JsonVal[]) ?? []).map((c) => parseNode(c as JsonObj));
-      const props: Record<string, unknown> = {};
-      for (const prop of COMPOSITE_SCHEMAS[type] ?? []) {
-        const raw = obj[prop.jsonKey];
-        if (prop.type === "boolean") {
-          props[prop.key] = Boolean(raw ?? prop.default);
-        } else if (prop.type === "enum") {
-          props[prop.key] = String(raw ?? prop.default);
-        } else {
-          // optional text — omit if absent
-          if (raw != null) props[prop.key] = scalarToString(raw);
-        }
-      }
-      return { kind: type, ...props, children } as BtNode;
-    }
-
-    case "decorator": {
-      const vars: Record<string, string | string[]> = {};
-      const rawVars = (obj["vars"] ?? {}) as JsonObj;
-      for (const [k, v] of Object.entries(rawVars)) {
-        vars[k] = configValueToNode(v);
-      }
-      const child = obj["child"] ? parseNode(obj["child"] as JsonObj) : undefined;
-      return {
-        kind: "decorator",
-        nodeType: String(obj["decorator"] ?? ""),
-        child,
-        vars,
-      };
-    }
-
-    case "leaf": {
-      const vars: Record<string, string | string[]> = {};
-      const rawVars = obj["vars"];
-      if (rawVars && typeof rawVars === "object" && !Array.isArray(rawVars)) {
-        for (const [k, v] of Object.entries(rawVars as JsonObj)) {
-          vars[k] = configValueToNode(v);
-        }
-      }
-      return {
-        kind: "leaf",
-        behaviorType: String(obj["behavior"] ?? ""),
-        vars,
-      };
-    }
-
-    case "subtree": {
-      const subtree: Extract<BtNode, { kind: "subtree" }> = {
-        kind: "subtree",
-        behaviorType: String(obj["subtype"] ?? ""),
-      };
-      if (obj["override_id"] != null) subtree.overrideId = String(obj["override_id"]);
-      if (
-        obj["bindings"] != null &&
-        typeof obj["bindings"] === "object" &&
-        !Array.isArray(obj["bindings"])
-      ) {
-        const raw = obj["bindings"] as Record<string, JsonVal>;
-        const bindings: Record<string, string> = {};
-        for (const [k, v] of Object.entries(raw)) bindings[k] = String(v);
-        if (Object.keys(bindings).length > 0) subtree.bindings = bindings;
-      }
-      return subtree;
-    }
-
-    default:
-      throw new Error(`Unknown BT JSON node type: "${type}"`);
-  }
-}
-
-/** Parse a .bt.json file's text content into a BtNode AST plus optional metadata. */
-export function parseJsonFile(jsonText: string): {
+export interface ParsedTree {
   root: BtNode;
-  dmType?: string;
-  bindings?: BtBindingDeclarations;
-} {
-  const obj = JSON.parse(jsonText) as JsonObj;
-  const root = parseNode(obj);
-  const dmType =
-    typeof obj["dm_type"] === "string" && obj["dm_type"] ? (obj["dm_type"] as string) : undefined;
-  const bindings = _parseBindingDeclarations(obj);
-  return { root, dmType, ...(bindings ? { bindings } : {}) };
+  /** Problems the tree can still be shown with, e.g. an unknown node type. */
+  problems: string[];
 }
 
-function _parseBindingDeclarations(obj: JsonObj): BtBindingDeclarations | undefined {
-  const raw = obj["bindings"];
-  if (raw == null || typeof raw !== "object" || Array.isArray(raw)) return undefined;
-  const decls = raw as Record<string, JsonVal>;
-  const result: BtBindingDeclarations = {};
-  for (const [name, entry] of Object.entries(decls)) {
-    if (typeof entry === "object" && entry !== null && !Array.isArray(entry)) {
-      const e = entry as Record<string, JsonVal>;
-      result[name] = {
-        label: typeof e["label"] === "string" ? e["label"] : name,
-        default: typeof e["default"] !== "undefined" ? String(e["default"]) : "",
-      };
+/** The file cannot be shown as a tree at all. */
+export class BtFormatError extends Error {}
+
+interface Ctx {
+  registry?: NodeRegistry;
+  enums: BtEnumTables;
+  problems: string[];
+}
+
+function isObject(v: JsonVal | undefined): v is JsonObj {
+  return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+
+function encodeSetting(ctx: Ctx, kind: BtNode["kind"], key: string, raw: JsonVal): string | string[] {
+  const enumId = enumIdFor(kind, key);
+  if (enumId && typeof raw === "string") {
+    const define = enumToDefine(ctx.enums[enumId], raw);
+    if (define) return define;
+  }
+  return encodeValue(raw);
+}
+
+function parseChildren(obj: JsonObj, where: string, ctx: Ctx): BtNode[] {
+  const raw = obj["children"];
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) throw new BtFormatError(`${where}: "children" must be a list`);
+  return raw.map((child, i) => parseNode(child, `${where} > children[${i}]`, ctx));
+}
+
+function parseComposite(kind: CompositeKind, obj: JsonObj, where: string, ctx: Ctx): BtNode {
+  const node: Record<string, unknown> = { kind };
+  const schema = COMPOSITE_SCHEMAS[kind] ?? [];
+  const extra: BtVars = {};
+
+  for (const [key, raw] of Object.entries(obj)) {
+    if (key === "type" || key === "children") continue;
+    const prop = schema.find((p) => p.jsonKey === key);
+    const scalar = raw === null || typeof raw !== "object";
+    if (prop?.type === "boolean" && typeof raw === "boolean") {
+      node[prop.key] = raw;
+    } else if (prop && prop.type !== "boolean" && scalar) {
+      node[prop.key] = encodeSetting(ctx, kind, key, raw);
+    } else {
+      // Also a schema key whose value has an unexpected shape: kept as it is
+      // rather than coerced into the typed field.
+      extra[key] = encodeSetting(ctx, kind, key, raw);
     }
   }
-  return Object.keys(result).length > 0 ? result : undefined;
+
+  if (Object.keys(extra).length > 0) node["extra"] = extra;
+  node["children"] = parseChildren(obj, where, ctx);
+  return node as unknown as BtNode;
+}
+
+function parseVars(kind: BtNode["kind"], obj: JsonObj, skip: string[], ctx: Ctx): BtVars {
+  const vars: BtVars = {};
+  for (const [key, raw] of Object.entries(obj)) {
+    if (!skip.includes(key)) vars[key] = encodeSetting(ctx, kind, key, raw);
+  }
+  return vars;
+}
+
+function parseNode(value: JsonVal, where: string, ctx: Ctx): BtNode {
+  if (!isObject(value)) throw new BtFormatError(`${where}: a node must be a JSON object`);
+  const obj = value;
+  const source = {
+    ...(typeof obj["type"] === "string" ? { typeName: obj["type"] } : {}),
+    keyOrder: Object.keys(obj),
+  };
+
+  // Same rule as the compiler: a "subtree" key makes the node a reference,
+  // whatever its type says.
+  if ("subtree" in obj) {
+    const name = obj["subtree"];
+    if (typeof name !== "string") {
+      throw new BtFormatError(`${where}: "subtree" must be the name of a tree`);
+    }
+    const extra = parseVars("subtree", obj, ["type", "subtree"], ctx);
+    return {
+      kind: "subtree",
+      behaviorType: name,
+      ...(Object.keys(extra).length > 0 ? { extra } : {}),
+      ...source,
+    };
+  }
+
+  const name = obj["type"];
+  if (typeof name !== "string" || !name) {
+    throw new BtFormatError(`${where}: every node needs a non-empty string "type"`);
+  }
+
+  let typePath: string | undefined;
+  if (ctx.registry) {
+    const resolved = resolveNodeType(ctx.registry, name);
+    if ("path" in resolved) typePath = resolved.path;
+    else ctx.problems.push(`${where}: ${resolved.error}`);
+  }
+
+  const category = typePath ? nodeCategory(typePath) : "unknown";
+  const segment = lastSegment(typePath ?? name);
+
+  if (category === "composite" || (!ctx.registry && COMPOSITE_KINDS.includes(segment))) {
+    if (!COMPOSITE_KINDS.includes(segment)) {
+      throw new BtFormatError(`${where}: the editor cannot show composite type "${name}"`);
+    }
+    return { ...parseComposite(segment as CompositeKind, obj, where, ctx), ...source };
+  }
+
+  if (category === "subtree") {
+    const extra = parseVars("subtree", obj, ["type", "children"], ctx);
+    if ("children" in obj) {
+      throw new BtFormatError(`${where}: subtree nodes cannot have children`);
+    }
+    return {
+      kind: "subtree",
+      behaviorType: "",
+      ...(Object.keys(extra).length > 0 ? { extra } : {}),
+      ...source,
+    };
+  }
+
+  if (typePath && category === "unknown") {
+    ctx.problems.push(`${where}: "${name}" is not a node type a tree can use`);
+  }
+
+  // A type the DM sources do not explain is placed by its shape: something
+  // with a child wraps it like a decorator, anything else is a leaf.
+  const isDecorator = category === "decorator" || (category === "unknown" && "children" in obj);
+  if (!isDecorator) {
+    if ("children" in obj) {
+      throw new BtFormatError(`${where}: behavior "${name}" cannot have children`);
+    }
+    return {
+      kind: "leaf",
+      behaviorType: typePath ?? name,
+      vars: parseVars("leaf", obj, ["type"], ctx),
+      ...source,
+    };
+  }
+
+  const children = parseChildren(obj, where, ctx);
+  if (children.length > 1) {
+    throw new BtFormatError(
+      `${where}: "${name}" has ${children.length} children; a decorator wraps exactly one`,
+    );
+  }
+  return {
+    kind: "decorator",
+    nodeType: typePath ?? name,
+    ...(children[0] ? { child: children[0] } : {}),
+    vars: parseVars("decorator", obj, ["type", "children"], ctx),
+    ...source,
+  };
+}
+
+/** Parse a .bt.json file's text into a BtNode tree. Throws BtFormatError when it cannot. */
+export function parseJsonFile(jsonText: string, options: ParseOptions = {}): ParsedTree {
+  let json: JsonVal;
+  try {
+    // The compiler reads utf-8-sig, so a BOM is legal in these files.
+    json = JSON.parse(jsonText.replace(/^\uFEFF/, "")) as JsonVal;
+  } catch (e) {
+    throw new BtFormatError(`invalid JSON: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  const ctx: Ctx = {
+    registry: options.registry,
+    enums: options.enums ?? DEFAULT_ENUMS,
+    problems: [],
+  };
+  const root = parseNode(json, "root", ctx);
+  return { root, problems: ctx.problems };
 }

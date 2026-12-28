@@ -35,6 +35,8 @@ export interface BtEditorState {
   pendingGroups: PendingGroup[];
   clipboard: BtNode[];
   isDirty: boolean;
+  /** What the extension host found wrong with the open tree. */
+  problems: string[];
   layoutVersion: number;
   behaviors: string[] | null;
   typeVars: Record<string, { params: Array<{ name: string; defaultValue: string }>; vars: Array<{ name: string; defaultValue: string }> }> | null;
@@ -131,6 +133,7 @@ export function useBtEditor() {
     pendingGroups: [],
     clipboard: [],
     isDirty: false,
+    problems: [],
     layoutVersion: 0,
     behaviors: null,
     typeVars: null,
@@ -172,11 +175,15 @@ export function useBtEditor() {
     (msg: ExtMsg) => {
       switch (msg.type) {
         case "init":
-          setState((s) => ({ ...s, isDirty: false }));
+          setState((s) => ({ ...s, isDirty: false, problems: msg.problems }));
           rebuildLayout(msg.subtrees, msg.activeIndex);
           break;
         case "file_changed":
+          setState((s) => ({ ...s, problems: msg.problems }));
           rebuildLayout(msg.subtrees, msg.activeIndex);
+          break;
+        case "problems":
+          setState((s) => ({ ...s, problems: msg.problems }));
           break;
         case "behaviors_loaded":
           setState((s) => ({ ...s, behaviors: msg.behaviors }));

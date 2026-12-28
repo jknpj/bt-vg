@@ -1,178 +1,148 @@
 import { parseJsonFile } from "../src/parser/btJsonParser";
-import { serializeToJsonObject, serializeToJsonString } from "../src/serializer/btJsonSerializer";
+import {
+  formatBtJson,
+  serializeToJsonObject,
+  serializeToJsonString,
+} from "../src/serializer/btJsonSerializer";
 import type { BtNode } from "../shared/types";
-import { BT_PARALLEL_FAILURE_ANY, BT_PARALLEL_SUCCESS_ALL } from "../shared/btConstants";
+import {
+  BT_ABORT_BOTH,
+  BT_PARALLEL_FAILURE_ANY,
+  BT_PARALLEL_SUCCESS_ALL,
+} from "../shared/btConstants";
+import type { NodeRegistry } from "../shared/nodeRegistry";
+import type { JsonVal } from "../shared/valueCodec";
+
+const registry: NodeRegistry = {
+  types: {
+    "/datum/bt_node/ai_behavior/attack": [],
+    "/datum/bt_node/ai_behavior/attack/async": [],
+    "/datum/bt_node/ai_behavior/flee/async": [],
+    "/datum/bt_node/decorator/has_target": [],
+  },
+};
 
 describe("serializeToJsonObject", () => {
   it("serializes selector/sequence with children", () => {
-    const node: BtNode = {
-      kind: "sequence",
-      children: [{ kind: "selector", children: [] }],
-    };
+    const node: BtNode = { kind: "sequence", children: [{ kind: "selector", children: [] }] };
     expect(serializeToJsonObject(node)).toEqual({
       type: "sequence",
       children: [{ type: "selector", children: [] }],
     });
   });
 
-  it("serializes parallel fields back to snake_case json keys", () => {
+  it("writes only the parallel settings that are set, as the format's strings", () => {
     const node: BtNode = {
       kind: "parallel",
       failurePolicy: BT_PARALLEL_FAILURE_ANY,
       successPolicy: BT_PARALLEL_SUCCESS_ALL,
-      repeatSecondary: true,
-      finishOnPrimary: false,
+      staggerSecondary: true,
+      repeatSecondaryDelay: "10",
       children: [],
     };
     expect(serializeToJsonObject(node)).toEqual({
       type: "parallel",
-      failure_policy: BT_PARALLEL_FAILURE_ANY,
-      success_policy: BT_PARALLEL_SUCCESS_ALL,
-      repeat_secondary: true,
-      finish_on_primary: false,
+      failure_policy: "any",
+      success_policy: "all",
+      repeat_secondary_delay: 10,
+      stagger_secondary: true,
       children: [],
     });
   });
 
-  it("omits optional text field when undefined", () => {
-    const node: BtNode = {
-      kind: "parallel",
-      failurePolicy: BT_PARALLEL_FAILURE_ANY,
-      successPolicy: BT_PARALLEL_SUCCESS_ALL,
-      repeatSecondary: false,
-      finishOnPrimary: true,
-      children: [],
-    };
-    const out = serializeToJsonObject(node);
-    expect(out).not.toHaveProperty("repeat_secondary_delay");
-  });
-
-  it("serializes leaf vars back with scalar conversion", () => {
+  it("writes a leaf with flat settings and JSON scalars", () => {
     const node: BtNode = {
       kind: "leaf",
       behaviorType: "/datum/bt_node/ai_behavior/attack",
-      vars: { enabled: "TRUE", count: "3", name: "foo", list_val: ["a", "b"] },
+      vars: { enabled: "TRUE", count: "3", name: "foo", list_val: ["a", "2"], text: '"3"' },
     };
-    expect(serializeToJsonObject(node)).toEqual({
-      type: "leaf",
-      behavior: "/datum/bt_node/ai_behavior/attack",
-      vars: { enabled: true, count: 3, name: "foo", list_val: ["a", "b"] },
+    expect(serializeToJsonObject(node, { registry })).toEqual({
+      type: "attack",
+      enabled: true,
+      count: 3,
+      name: "foo",
+      list_val: ["a", 2],
+      text: "3",
     });
   });
 
-  it("omits vars key entirely for leaf with no vars", () => {
-    const node: BtNode = { kind: "leaf", behaviorType: "/datum/bt_node/ai_behavior/idle", vars: {} };
-    expect(serializeToJsonObject(node)).toEqual({
-      type: "leaf",
-      behavior: "/datum/bt_node/ai_behavior/idle",
+  it("writes the full path when the short name is ambiguous", () => {
+    const node: BtNode = {
+      kind: "leaf",
+      behaviorType: "/datum/bt_node/ai_behavior/attack/async",
+      vars: {},
+    };
+    expect(serializeToJsonObject(node, { registry })).toEqual({
+      type: "/datum/bt_node/ai_behavior/attack/async",
     });
   });
 
-  it("serializes decorator with child and vars", () => {
+  it("writes a decorator's child as children: [one]", () => {
     const node: BtNode = {
       kind: "decorator",
-      nodeType: "/datum/bt_node/decorator/inverter",
-      vars: { invert: "TRUE" },
-      child: { kind: "leaf", behaviorType: "/datum/bt_node/ai_behavior/wait", vars: {} },
+      nodeType: "/datum/bt_node/decorator/has_target",
+      vars: { observer_abort: BT_ABORT_BOTH },
+      child: { kind: "leaf", behaviorType: "/datum/bt_node/ai_behavior/attack", vars: {} },
     };
-    expect(serializeToJsonObject(node)).toEqual({
-      type: "decorator",
-      decorator: "/datum/bt_node/decorator/inverter",
-      vars: { invert: true },
-      child: { type: "leaf", behavior: "/datum/bt_node/ai_behavior/wait" },
+    expect(serializeToJsonObject(node, { registry })).toEqual({
+      type: "has_target",
+      observer_abort: "both",
+      children: [{ type: "attack" }],
     });
   });
 
-  it("serializes subtree with override_id and bindings", () => {
-    const node: BtNode = {
-      kind: "subtree",
-      behaviorType: "/datum/bt_node/subtree/combat",
-      overrideId: "abc123",
-      bindings: { target: "$bxyz1234" },
-    };
-    expect(serializeToJsonObject(node)).toEqual({
+  it("writes a subtree reference", () => {
+    expect(serializeToJsonObject({ kind: "subtree", behaviorType: "combat" })).toEqual({
       type: "subtree",
-      subtype: "/datum/bt_node/subtree/combat",
-      override_id: "abc123",
-      bindings: { target: "$bxyz1234" },
+      subtree: "combat",
     });
-  });
-
-  it("includes dm_type and bindings prefix keys when supplied", () => {
-    const node: BtNode = { kind: "selector", children: [] };
-    const out = serializeToJsonObject(node, "/datum/bt_node/subtree/combat", {
-      target: { label: "Target", default: "" },
-    });
-    expect(out).toEqual({
-      dm_type: "/datum/bt_node/subtree/combat",
-      bindings: { target: { label: "Target", default: "" } },
-      type: "selector",
-      children: [],
-    });
-  });
-
-  it("serializeToJsonString produces tab-indented JSON with trailing newline", () => {
-    const node: BtNode = { kind: "selector", children: [] };
-    const text = serializeToJsonString(node);
-    expect(text.endsWith("\n")).toBe(true);
-    expect(text).toContain("\t\"type\"");
   });
 });
 
-describe("parser/serializer round-trip", () => {
-  const cases: Array<{ name: string; obj: Record<string, unknown> }> = [
-    {
-      name: "nested selector/sequence/leaf",
-      obj: {
-        type: "selector",
-        children: [
-          {
-            type: "sequence",
-            children: [
-              { type: "leaf", behavior: "/datum/bt_node/ai_behavior/find_target", vars: { range: 5 } },
-            ],
-          },
-        ],
-      },
-    },
-    {
-      name: "parallel with all fields",
-      obj: {
-        type: "parallel",
-        failure_policy: BT_PARALLEL_FAILURE_ANY,
-        success_policy: BT_PARALLEL_SUCCESS_ALL,
-        repeat_secondary: true,
-        repeat_secondary_delay: "5",
-        finish_on_primary: false,
-        children: [],
-      },
-    },
-    {
-      name: "decorator with child",
-      obj: {
-        type: "decorator",
-        decorator: "/datum/bt_node/decorator/inverter",
-        vars: { invert: true },
-        child: { type: "leaf", behavior: "/datum/bt_node/ai_behavior/wait", vars: {} },
-      },
-    },
-    {
-      name: "subtree with bindings",
-      obj: {
-        type: "subtree",
-        subtype: "/datum/bt_node/subtree/combat",
-        override_id: "id1",
-        bindings: { target: "$b1" },
-      },
-    },
-  ];
-
-  for (const { name, obj } of cases) {
-    it(`round-trips: ${name}`, () => {
-      const { root, dmType, bindings } = parseJsonFile(JSON.stringify(obj));
-      const out = serializeToJsonObject(root, dmType, bindings);
-      const reparsed = parseJsonFile(JSON.stringify(out));
-      expect(reparsed.root).toEqual(root);
+describe("formatBtJson", () => {
+  it("indents by two spaces and keeps a type-only node on one line", () => {
+    const text = formatBtJson({
+      type: "sequence",
+      children: [{ type: "attack" }, { type: "wait", wait_time: 5 }],
     });
-  }
+    expect(text).toBe(
+      [
+        "{",
+        '  "type": "sequence",',
+        '  "children": [',
+        '    {"type": "attack"},',
+        "    {",
+        '      "type": "wait",',
+        '      "wait_time": 5',
+        "    }",
+        "  ]",
+        "}",
+        "",
+      ].join("\n"),
+    );
+  });
+
+  it("uses the line ending it is given", () => {
+    expect(formatBtJson({ a: 1, b: [] }, "\r\n")).toBe('{\r\n  "a": 1,\r\n  "b": []\r\n}\r\n');
+  });
+});
+
+describe("round trip", () => {
+  it.each<JsonVal>([
+    { type: "selector", children: [] },
+    { children: [{ type: "x" }], type: "sequence", note: "keys out of the usual order" },
+    { type: "parallel", finish_on_primary: false, failure_policy: "any", children: [] },
+    { type: "parallel", repeat_secondary: 1, failure_policy: 0, made_up: [1, "a"], children: [] },
+    { type: "gate", observer_abort: "self", invert: false, children: [{ type: "act", n: 1.5 }] },
+    { type: "gate", observer_abort: "sideways", children: [] },
+    { type: "act", text: "TRUE", number: "10", empty: "", spaced: " a ", list: "a, b", nothing: null },
+    { type: "act", nested: { a: [1, 2, { b: "c" }] }, mixed: [1, "TRUE", true, null, [2]] },
+    { type: "selector", children: [{ type: "subtree", subtree: "combat" }, { subtree: "bare" }] },
+    { type: "/datum/bt_node/composite/selector", children: [{ type: "/datum/x/act" }] },
+  ])("reproduces %j", (tree) => {
+    const { root } = parseJsonFile(JSON.stringify(tree));
+    const saved = serializeToJsonString(root);
+    expect(JSON.stringify(JSON.parse(saved))).toBe(JSON.stringify(tree));
+    expect(saved).toBe(formatBtJson(tree));
+  });
 });

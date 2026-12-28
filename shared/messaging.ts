@@ -2,8 +2,9 @@ import type { BtBindingDeclarations, BtNode, SubtreeDescriptor } from "./types";
 
 /** Messages sent from the extension host to the webview */
 export type ExtMsg =
-  | { type: "init"; subtrees: SubtreeDescriptor[]; activeIndex: number }
-  | { type: "file_changed"; subtrees: SubtreeDescriptor[]; activeIndex: number }
+  | { type: "init"; subtrees: SubtreeDescriptor[]; activeIndex: number; problems: string[] }
+  | { type: "file_changed"; subtrees: SubtreeDescriptor[]; activeIndex: number; problems: string[] }
+  | { type: "problems"; problems: string[] }
   | { type: "behaviors_loaded"; behaviors: string[] }
   | {
       type: "subtrees_loaded";

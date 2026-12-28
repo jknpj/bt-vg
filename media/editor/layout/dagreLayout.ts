@@ -85,9 +85,14 @@ export function nodeSize(
       return { width: W, height: 36 + (n > 0 ? n * 18 + 4 : 0) };
     }
     case "parallel":
-      return { width: W, height: 108 };
-    case "subplan":
-      return { width: W, height: 88 };
+    case "subplan": {
+      // Same rows the node draws: every enum and flag, plus the text fields that are set.
+      const src = btNode as unknown as Record<string, unknown>;
+      const rows = (COMPOSITE_SCHEMAS[btNode.kind] ?? []).filter(
+        (prop) => prop.type !== "text" || (src[prop.key] != null && src[prop.key] !== ""),
+      ).length;
+      return { width: W, height: 36 + rows * 18 };
+    }
     case "subtree":
       return { width: W, height: 52 };
     default:

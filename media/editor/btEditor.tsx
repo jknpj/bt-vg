@@ -28,12 +28,6 @@ import { NodeConfigPanel } from "./components/NodeConfigPanel";
 import { useBtEditor } from "./hooks/useBtEditor";
 import { observerAbortTargets } from "./utils/observerAbort";
 import type { BtNode } from "../../shared/types";
-import {
-  BT_PARALLEL_FAILURE_CHILD_ONE,
-  BT_PARALLEL_SUCCESS_CHILD_ONE,
-  BT_SUBPLAN_SUCCEED_ON_SUCCESS,
-  BT_SUBPLAN_FAIL_ON_FAILURE,
-} from "../../shared/btConstants";
 import { TypeVarsContext, ActiveBindingsContext } from "./contexts/TypeVarsContext";
 
 const nodeTypes = {
@@ -163,16 +157,15 @@ function BtEditorInner() {
       if (node.id === ROOT_NODE_ID) return;
       const btNode = node.data._btNode as BtNode;
       if (btNode.kind === "subtree") {
-        const allRefs = [...(state.subtreeRefs ?? []), ...(state.controllerRefs ?? [])];
-        const ref = allRefs.find((r) => r.typePath === btNode.behaviorType);
-        if (ref) openSubtree(ref.typePath, ref.filePath, ref.jsonPath, true, ref.inherited);
+        // The host resolves the name next to the open file, as the compiler does.
+        if (btNode.behaviorType) openSubtree(btNode.behaviorType, "", undefined, true);
       } else if (btNode.kind === "leaf") {
         revealType(btNode.behaviorType);
       } else if (btNode.kind === "decorator") {
         revealType(btNode.nodeType);
       }
     },
-    [revealType, openSubtree, state.subtreeRefs, state.controllerRefs],
+    [revealType, openSubtree],
   );
 
   const [ctxMenu, setCtxMenu] = useState<{
@@ -209,14 +202,8 @@ function BtEditorInner() {
           newNode = { kind: "sequence", children: [] };
           break;
         case "parallel":
-          newNode = {
-            kind: "parallel",
-            failurePolicy: BT_PARALLEL_FAILURE_CHILD_ONE,
-            successPolicy: BT_PARALLEL_SUCCESS_CHILD_ONE,
-            repeatSecondary: false,
-            finishOnPrimary: false,
-            children: [],
-          };
+          // No settings: a key the user never set is left to the DM default.
+          newNode = { kind: "parallel", children: [] };
           break;
         case "leaf":
           newNode = {
@@ -233,15 +220,10 @@ function BtEditorInner() {
           };
           break;
         case "subplan":
-          newNode = {
-            kind: "subplan",
-            successPolicy: BT_SUBPLAN_SUCCEED_ON_SUCCESS,
-            failurePolicy: BT_SUBPLAN_FAIL_ON_FAILURE,
-            children: [],
-          };
+          newNode = { kind: "subplan", children: [] };
           break;
         case "subtree":
-          newNode = { kind: "subtree", behaviorType: subtreePath || "/datum/bt_node/subtree/todo" };
+          newNode = { kind: "subtree", behaviorType: subtreePath };
           break;
         case "bindable-behavior":
           newNode = { kind: "leaf", behaviorType: "", vars: {} };
@@ -458,6 +440,25 @@ function BtEditorInner() {
                 </button>
               </div>
             )}
+            {state.problems.length > 0 && (
+              <div
+                style={{
+                  background: "var(--vscode-inputValidation-errorBackground, #5a1d1d)",
+                  borderBottom: "1px solid var(--vscode-inputValidation-errorBorder, #be1100)",
+                  padding: "4px 12px",
+                  fontSize: 11,
+                  fontFamily: "var(--vscode-font-family)",
+                  color: "var(--vscode-editor-foreground, #ccc)",
+                  flexShrink: 0,
+                  maxHeight: 96,
+                  overflowY: "auto",
+                }}
+              >
+                {state.problems.map((problem, i) => (
+                  <div key={i}>⚠ {problem}</div>
+                ))}
+              </div>
+            )}
             {observerTargets.mode !== "none" && (
               <div
                 style={{
@@ -580,25 +581,10 @@ function BtEditorInner() {
             {ctxMenu.btNode.kind === "subtree" && (
               <>
                 <CtxItem
-                  label="Open in New Window"
+                  label="Open Subtree"
                   onClick={() => {
-                    const allRefs = [...(state.subtreeRefs ?? []), ...(state.controllerRefs ?? [])];
-                    const ref = allRefs.find(
-                      (r) =>
-                        r.typePath ===
-                        (ctxMenu.btNode as Extract<BtNode, { kind: "subtree" }>).behaviorType,
-                    );
-                    if (ref)
-                      openSubtree(ref.typePath, ref.filePath, ref.jsonPath, true, ref.inherited);
-                    setCtxMenu(null);
-                  }}
-                />
-                <CtxItem
-                  label="Go to DM Source"
-                  onClick={() => {
-                    revealType(
-                      (ctxMenu.btNode as Extract<BtNode, { kind: "subtree" }>).behaviorType,
-                    );
+                    const name = (ctxMenu.btNode as Extract<BtNode, { kind: "subtree" }>).behaviorType;
+                    if (name) openSubtree(name, "", undefined, true);
                     setCtxMenu(null);
                   }}
                 />

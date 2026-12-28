@@ -3792,10 +3792,24 @@ var COMPOSITE_SCHEMAS = {
     },
     {
       type: "boolean",
+      key: "staggerSecondary",
+      jsonKey: "stagger_secondary",
+      label: "Stagger Secondary",
+      default: false
+    },
+    {
+      type: "boolean",
+      key: "objectSearchRate",
+      jsonKey: "object_search_rate",
+      label: "Object Search Rate",
+      default: false
+    },
+    {
+      type: "boolean",
       key: "finishOnPrimary",
       jsonKey: "finish_on_primary",
       label: "Finish on Primary",
-      default: true
+      default: false
     }
   ],
   subplan: [
@@ -3826,110 +3840,252 @@ var COMPOSITE_SCHEMAS = {
   ]
 };
 
-// src/parser/btJsonParser.ts
-function scalarToString(v) {
+// shared/btEnums.ts
+var DEFAULT_ENUMS = {
+  ABORT_MODES: {
+    none: "BT_ABORT_NONE",
+    self: "BT_ABORT_SELF",
+    lower_priority: "BT_ABORT_LOWER_PRIORITY",
+    both: "BT_ABORT_BOTH"
+  },
+  PARALLEL_SUCCESS: {
+    child_one: "BT_PARALLEL_SUCCESS_CHILD_ONE",
+    all: "BT_PARALLEL_SUCCESS_ALL"
+  },
+  PARALLEL_FAILURE: {
+    child_one: "BT_PARALLEL_FAILURE_CHILD_ONE",
+    any: "BT_PARALLEL_FAILURE_ANY"
+  },
+  SUBPLAN_SUCCESS: {
+    succeed_on_success: "BT_SUBPLAN_SUCCEED_ON_SUCCESS",
+    loop_on_success: "BT_SUBPLAN_LOOP_ON_SUCCESS"
+  },
+  SUBPLAN_FAILURE: {
+    fail_on_failure: "BT_SUBPLAN_FAIL_ON_FAILURE",
+    loop_on_failure: "BT_SUBPLAN_LOOP_ON_FAILURE"
+  }
+};
+function enumIdFor(kind, jsonKey) {
+  if (jsonKey === "observer_abort") return "ABORT_MODES";
+  if (jsonKey === "success_policy") {
+    if (kind === "parallel") return "PARALLEL_SUCCESS";
+    if (kind === "subplan") return "SUBPLAN_SUCCESS";
+  }
+  if (jsonKey === "failure_policy") {
+    if (kind === "parallel") return "PARALLEL_FAILURE";
+    if (kind === "subplan") return "SUBPLAN_FAILURE";
+  }
+  return void 0;
+}
+function enumToDefine(table, jsonValue) {
+  return Object.prototype.hasOwnProperty.call(table, jsonValue) ? table[jsonValue] : void 0;
+}
+
+// shared/valueCodec.ts
+var NUMBER_RE = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
+function isScalar(v) {
+  return v === null || typeof v !== "object";
+}
+function needsQuotes(s) {
+  return s === "" || s === "TRUE" || s === "FALSE" || s === "null" || NUMBER_RE.test(s) || s !== s.trim() || s.includes(",") || /^["{[]/.test(s);
+}
+function encodeScalar(v) {
   if (v === true) return "TRUE";
   if (v === false) return "FALSE";
+  if (v === null) return "null";
   if (typeof v === "number") return String(v);
-  if (typeof v === "string") return v;
-  throw new Error(`Unexpected scalar value: ${JSON.stringify(v)}`);
+  return needsQuotes(v) ? JSON.stringify(v) : v;
 }
-function configValueToNode(v) {
-  if (Array.isArray(v)) return v.map(scalarToString);
-  return scalarToString(v);
-}
-function parseNode(obj) {
-  const type = obj["type"];
-  switch (type) {
-    case "selector":
-    case "sequence": {
-      const children = (obj["children"] ?? []).map((c) => parseNode(c));
-      return { kind: type, children };
-    }
-    case "parallel":
-    case "subplan": {
-      const children = (obj["children"] ?? []).map((c) => parseNode(c));
-      const props = {};
-      for (const prop of COMPOSITE_SCHEMAS[type] ?? []) {
-        const raw = obj[prop.jsonKey];
-        if (prop.type === "boolean") {
-          props[prop.key] = Boolean(raw ?? prop.default);
-        } else if (prop.type === "enum") {
-          props[prop.key] = String(raw ?? prop.default);
-        } else {
-          if (raw != null) props[prop.key] = scalarToString(raw);
-        }
-      }
-      return { kind: type, ...props, children };
-    }
-    case "decorator": {
-      const vars = {};
-      const rawVars = obj["vars"] ?? {};
-      for (const [k, v] of Object.entries(rawVars)) {
-        vars[k] = configValueToNode(v);
-      }
-      const child = obj["child"] ? parseNode(obj["child"]) : void 0;
-      return {
-        kind: "decorator",
-        nodeType: String(obj["decorator"] ?? ""),
-        child,
-        vars
-      };
-    }
-    case "leaf": {
-      const vars = {};
-      const rawVars = obj["vars"];
-      if (rawVars && typeof rawVars === "object" && !Array.isArray(rawVars)) {
-        for (const [k, v] of Object.entries(rawVars)) {
-          vars[k] = configValueToNode(v);
-        }
-      }
-      return {
-        kind: "leaf",
-        behaviorType: String(obj["behavior"] ?? ""),
-        vars
-      };
-    }
-    case "subtree": {
-      const subtree = {
-        kind: "subtree",
-        behaviorType: String(obj["subtype"] ?? "")
-      };
-      if (obj["override_id"] != null) subtree.overrideId = String(obj["override_id"]);
-      if (obj["bindings"] != null && typeof obj["bindings"] === "object" && !Array.isArray(obj["bindings"])) {
-        const raw = obj["bindings"];
-        const bindings = {};
-        for (const [k, v] of Object.entries(raw)) bindings[k] = String(v);
-        if (Object.keys(bindings).length > 0) subtree.bindings = bindings;
-      }
-      return subtree;
-    }
-    default:
-      throw new Error(`Unknown BT JSON node type: "${type}"`);
+function encodeValue(v) {
+  if (Array.isArray(v)) {
+    return v.every(isScalar) ? v.map(encodeScalar) : JSON.stringify(v);
   }
+  if (v !== null && typeof v === "object") return JSON.stringify(v);
+  return encodeScalar(v);
 }
-function parseJsonFile(jsonText) {
-  const obj = JSON.parse(jsonText);
-  const root = parseNode(obj);
-  const dmType = typeof obj["dm_type"] === "string" && obj["dm_type"] ? obj["dm_type"] : void 0;
-  const bindings = _parseBindingDeclarations(obj);
-  return { root, dmType, ...bindings ? { bindings } : {} };
+
+// shared/nodeRegistry.ts
+var NODE_ROOT = "/datum/bt_node";
+var shortNameCache = /* @__PURE__ */ new WeakMap();
+function lastSegment(typePath) {
+  return typePath.slice(typePath.lastIndexOf("/") + 1);
 }
-function _parseBindingDeclarations(obj) {
-  const raw = obj["bindings"];
-  if (raw == null || typeof raw !== "object" || Array.isArray(raw)) return void 0;
-  const decls = raw;
-  const result = {};
-  for (const [name, entry] of Object.entries(decls)) {
-    if (typeof entry === "object" && entry !== null && !Array.isArray(entry)) {
-      const e = entry;
-      result[name] = {
-        label: typeof e["label"] === "string" ? e["label"] : name,
-        default: typeof e["default"] !== "undefined" ? String(e["default"]) : ""
-      };
+function shortNames(registry) {
+  let names = shortNameCache.get(registry);
+  if (names) return names;
+  const byShort = /* @__PURE__ */ new Map();
+  const ambiguous = /* @__PURE__ */ new Set();
+  for (const path3 of Object.keys(registry.types)) {
+    const short = lastSegment(path3);
+    if (byShort.has(short) && byShort.get(short) !== path3) ambiguous.add(short);
+    else byShort.set(short, path3);
+  }
+  for (const short of ambiguous) byShort.delete(short);
+  names = { byShort, ambiguous };
+  shortNameCache.set(registry, names);
+  return names;
+}
+function nodeCategory(typePath) {
+  if (typePath.startsWith(NODE_ROOT + "/composite")) return "composite";
+  if (typePath.startsWith(NODE_ROOT + "/decorator")) return "decorator";
+  if (typePath.startsWith(NODE_ROOT + "/subtree")) return "subtree";
+  if (typePath.startsWith(NODE_ROOT + "/ai_behavior")) return "behavior";
+  return "unknown";
+}
+function resolveNodeType(registry, name) {
+  const { byShort, ambiguous } = shortNames(registry);
+  const short = byShort.get(name);
+  if (short) return { path: short };
+  if (name.startsWith("/")) {
+    return name in registry.types ? { path: name } : { error: `unknown node type "${name}"` };
+  }
+  if (ambiguous.has(name)) {
+    return { error: `node name "${name}" is ambiguous; use the full type path` };
+  }
+  return { error: `unknown node type "${name}"` };
+}
+
+// src/parser/btJsonParser.ts
+var COMPOSITE_KINDS = ["selector", "sequence", "parallel", "subplan"];
+var BtFormatError = class extends Error {
+};
+function isObject(v) {
+  return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+function encodeSetting(ctx, kind, key, raw) {
+  const enumId = enumIdFor(kind, key);
+  if (enumId && typeof raw === "string") {
+    const define = enumToDefine(ctx.enums[enumId], raw);
+    if (define) return define;
+  }
+  return encodeValue(raw);
+}
+function parseChildren(obj, where, ctx) {
+  const raw = obj["children"];
+  if (raw === void 0) return [];
+  if (!Array.isArray(raw)) throw new BtFormatError(`${where}: "children" must be a list`);
+  return raw.map((child, i) => parseNode(child, `${where} > children[${i}]`, ctx));
+}
+function parseComposite(kind, obj, where, ctx) {
+  const node = { kind };
+  const schema = COMPOSITE_SCHEMAS[kind] ?? [];
+  const extra = {};
+  for (const [key, raw] of Object.entries(obj)) {
+    if (key === "type" || key === "children") continue;
+    const prop = schema.find((p) => p.jsonKey === key);
+    const scalar = raw === null || typeof raw !== "object";
+    if (prop?.type === "boolean" && typeof raw === "boolean") {
+      node[prop.key] = raw;
+    } else if (prop && prop.type !== "boolean" && scalar) {
+      node[prop.key] = encodeSetting(ctx, kind, key, raw);
+    } else {
+      extra[key] = encodeSetting(ctx, kind, key, raw);
     }
   }
-  return Object.keys(result).length > 0 ? result : void 0;
+  if (Object.keys(extra).length > 0) node["extra"] = extra;
+  node["children"] = parseChildren(obj, where, ctx);
+  return node;
+}
+function parseVars(kind, obj, skip, ctx) {
+  const vars = {};
+  for (const [key, raw] of Object.entries(obj)) {
+    if (!skip.includes(key)) vars[key] = encodeSetting(ctx, kind, key, raw);
+  }
+  return vars;
+}
+function parseNode(value, where, ctx) {
+  if (!isObject(value)) throw new BtFormatError(`${where}: a node must be a JSON object`);
+  const obj = value;
+  const source = {
+    ...typeof obj["type"] === "string" ? { typeName: obj["type"] } : {},
+    keyOrder: Object.keys(obj)
+  };
+  if ("subtree" in obj) {
+    const name2 = obj["subtree"];
+    if (typeof name2 !== "string") {
+      throw new BtFormatError(`${where}: "subtree" must be the name of a tree`);
+    }
+    const extra = parseVars("subtree", obj, ["type", "subtree"], ctx);
+    return {
+      kind: "subtree",
+      behaviorType: name2,
+      ...Object.keys(extra).length > 0 ? { extra } : {},
+      ...source
+    };
+  }
+  const name = obj["type"];
+  if (typeof name !== "string" || !name) {
+    throw new BtFormatError(`${where}: every node needs a non-empty string "type"`);
+  }
+  let typePath;
+  if (ctx.registry) {
+    const resolved = resolveNodeType(ctx.registry, name);
+    if ("path" in resolved) typePath = resolved.path;
+    else ctx.problems.push(`${where}: ${resolved.error}`);
+  }
+  const category = typePath ? nodeCategory(typePath) : "unknown";
+  const segment = lastSegment(typePath ?? name);
+  if (category === "composite" || !ctx.registry && COMPOSITE_KINDS.includes(segment)) {
+    if (!COMPOSITE_KINDS.includes(segment)) {
+      throw new BtFormatError(`${where}: the editor cannot show composite type "${name}"`);
+    }
+    return { ...parseComposite(segment, obj, where, ctx), ...source };
+  }
+  if (category === "subtree") {
+    const extra = parseVars("subtree", obj, ["type", "children"], ctx);
+    if ("children" in obj) {
+      throw new BtFormatError(`${where}: subtree nodes cannot have children`);
+    }
+    return {
+      kind: "subtree",
+      behaviorType: "",
+      ...Object.keys(extra).length > 0 ? { extra } : {},
+      ...source
+    };
+  }
+  if (typePath && category === "unknown") {
+    ctx.problems.push(`${where}: "${name}" is not a node type a tree can use`);
+  }
+  const isDecorator = category === "decorator" || category === "unknown" && "children" in obj;
+  if (!isDecorator) {
+    if ("children" in obj) {
+      throw new BtFormatError(`${where}: behavior "${name}" cannot have children`);
+    }
+    return {
+      kind: "leaf",
+      behaviorType: typePath ?? name,
+      vars: parseVars("leaf", obj, ["type"], ctx),
+      ...source
+    };
+  }
+  const children = parseChildren(obj, where, ctx);
+  if (children.length > 1) {
+    throw new BtFormatError(
+      `${where}: "${name}" has ${children.length} children; a decorator wraps exactly one`
+    );
+  }
+  return {
+    kind: "decorator",
+    nodeType: typePath ?? name,
+    ...children[0] ? { child: children[0] } : {},
+    vars: parseVars("decorator", obj, ["type", "children"], ctx),
+    ...source
+  };
+}
+function parseJsonFile(jsonText, options = {}) {
+  let json;
+  try {
+    json = JSON.parse(jsonText.replace(/^\uFEFF/, ""));
+  } catch (e) {
+    throw new BtFormatError(`invalid JSON: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  const ctx = {
+    registry: options.registry,
+    enums: options.enums ?? DEFAULT_ENUMS,
+    problems: []
+  };
+  const root = parseNode(json, "root", ctx);
+  return { root, problems: ctx.problems };
 }
 
 // src/diff/btNodeUtils.ts
@@ -4120,36 +4276,17 @@ function compareOwnFields(oldNode, newNode) {
 var import_dagre = __toESM(require_dagre());
 
 // media/editor/utils/nodeRows.ts
-function lastSegment(v) {
+function lastSegment2(v) {
   const trimmed = v.trim();
   const parts = trimmed.split("/").filter(Boolean);
   return parts.length > 1 ? parts[parts.length - 1] : trimmed;
 }
-function rowsFor(config, varDecls, resolveBinding = (v) => v) {
-  const rows = [];
-  if (varDecls.length > 0) {
-    for (const v of varDecls) {
-      const val = config[v.name];
-      if (val !== void 0) {
-        rows.push({
-          key: v.name,
-          value: Array.isArray(val) ? `[${val.length}]` : lastSegment(resolveBinding(val)),
-          isDefault: false
-        });
-      } else if (v.defaultValue !== "null") {
-        rows.push({ key: v.name, value: v.defaultValue, isDefault: true });
-      }
-    }
-  } else {
-    for (const [k, v] of Object.entries(config)) {
-      rows.push({
-        key: k,
-        value: Array.isArray(v) ? `[${v.length}]` : lastSegment(resolveBinding(v)),
-        isDefault: false
-      });
-    }
-  }
-  return rows;
+function rowsFor(config, _varDecls, resolveBinding = (v) => v) {
+  return Object.entries(config).map(([key, value]) => ({
+    key,
+    value: Array.isArray(value) ? `[${value.length}]` : lastSegment2(resolveBinding(value)),
+    isDefault: false
+  }));
 }
 
 // media/editor/layout/dagreLayout.ts
@@ -4199,9 +4336,13 @@ function nodeSize(btNode, typeVars) {
       return { width: W, height: 36 + (n > 0 ? n * 18 + 4 : 0) };
     }
     case "parallel":
-      return { width: W, height: 108 };
-    case "subplan":
-      return { width: W, height: 88 };
+    case "subplan": {
+      const src = btNode;
+      const rows = (COMPOSITE_SCHEMAS[btNode.kind] ?? []).filter(
+        (prop) => prop.type !== "text" || src[prop.key] != null && src[prop.key] !== ""
+      ).length;
+      return { width: W, height: 36 + rows * 18 };
+    }
     case "subtree":
       return { width: W, height: 52 };
     default:
@@ -5047,7 +5188,7 @@ function encodeUnreserved(str) {
     return "%" + c.charCodeAt(0).toString(16).toUpperCase();
   });
 }
-function encodeValue(operator, value, key) {
+function encodeValue2(operator, value, key) {
   value = operator === "+" || operator === "#" ? encodeReserved(value) : encodeUnreserved(value);
   if (key) {
     return encodeUnreserved(key) + "=" + value;
@@ -5070,20 +5211,20 @@ function getValues(context, operator, key, modifier) {
         value = value.substring(0, parseInt(modifier, 10));
       }
       result.push(
-        encodeValue(operator, value, isKeyOperator(operator) ? key : "")
+        encodeValue2(operator, value, isKeyOperator(operator) ? key : "")
       );
     } else {
       if (modifier === "*") {
         if (Array.isArray(value)) {
           value.filter(isDefined).forEach(function(value2) {
             result.push(
-              encodeValue(operator, value2, isKeyOperator(operator) ? key : "")
+              encodeValue2(operator, value2, isKeyOperator(operator) ? key : "")
             );
           });
         } else {
           Object.keys(value).forEach(function(k) {
             if (isDefined(value[k])) {
-              result.push(encodeValue(operator, value[k], k));
+              result.push(encodeValue2(operator, value[k], k));
             }
           });
         }
@@ -5091,13 +5232,13 @@ function getValues(context, operator, key, modifier) {
         const tmp = [];
         if (Array.isArray(value)) {
           value.filter(isDefined).forEach(function(value2) {
-            tmp.push(encodeValue(operator, value2));
+            tmp.push(encodeValue2(operator, value2));
           });
         } else {
           Object.keys(value).forEach(function(k) {
             if (isDefined(value[k])) {
               tmp.push(encodeUnreserved(k));
-              tmp.push(encodeValue(operator, value[k].toString()));
+              tmp.push(encodeValue2(operator, value[k].toString()));
             }
           });
         }
@@ -5265,8 +5406,8 @@ var stringifyIteratively = (rootValue, replacer, spaceParam) => {
   const isFunctionReplacer = typeof replacer === "function";
   const propertyList = Array.isArray(replacer) ? new Set(replacer.map(String)) : null;
   const prepareVal = (parent, key, val) => {
-    const isObject = val !== null && typeof val === "object";
-    const hasToJSON = isObject && typeof val.toJSON === "function";
+    const isObject2 = val !== null && typeof val === "object";
+    const hasToJSON = isObject2 && typeof val.toJSON === "function";
     if (hasToJSON) {
       val = val.toJSON(key);
     }

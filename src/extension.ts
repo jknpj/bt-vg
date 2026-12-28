@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import { BtEditorPanel, BtEditorProvider } from "./btEditorPanel";
-import { BtBrowserProvider, BtTreeItem } from "./btBrowserProvider";
+import { BtBrowserProvider } from "./btBrowserProvider";
 import { setOutputChannel } from "./fileSync";
 
 export function activate(context: vscode.ExtensionContext) {
@@ -10,22 +10,11 @@ export function activate(context: vscode.ExtensionContext) {
 
   // Wire scan results from the editor panel into the sidebar browser.
   BtEditorPanel.onScanComplete = (result) => {
-    browserProvider.update(result.subtrees, result.controllers);
+    browserProvider.update(result.subtrees);
   };
 
-  // "Open BT Editor" section — welcome-content only, no items.
-  const openView = vscode.window.createTreeView("bt-editor.treeView", {
-    treeDataProvider: {
-      onDidChangeTreeData: new vscode.EventEmitter<void>().event,
-      getTreeItem: (el: never) => el,
-      getChildren: () => [],
-    },
-  });
-
-  // "Subtrees & Controllers" browser with type-to-search filtering.
-  const browserView = vscode.window.createTreeView("bt-editor.browserView", {
+  const browserView = vscode.window.createTreeView("btvg.browserView", {
     treeDataProvider: browserProvider,
-    showCollapseAll: true,
     canSelectMany: false,
   });
 
@@ -36,40 +25,25 @@ export function activate(context: vscode.ExtensionContext) {
       { webviewOptions: { retainContextWhenHidden: true } },
     ),
 
-    vscode.commands.registerCommand("bt-editor.open", () => {
-      const editor = vscode.window.activeTextEditor;
-      const uri = editor?.document.uri;
-      BtEditorPanel.createOrShow(context, uri);
-    }),
-
-    vscode.commands.registerCommand("bt-editor.open-json", (uri: vscode.Uri, typePath?: string) => {
-      BtEditorPanel.createOrShow(context, uri, typePath);
-    }),
-
-    vscode.commands.registerCommand(
-      "bt-editor.open-controller",
-      (uri: vscode.Uri, typePath: string) => {
-        BtEditorPanel.openController(context, uri, typePath);
-      },
-    ),
-
-    vscode.commands.registerCommand("bt-editor.refresh-browser", async () => {
-      await browserProvider.doScan(BtEditorPanel.onScanComplete);
-    }),
-
-    vscode.commands.registerCommand("bt-editor.create-bt-json", async (item: BtTreeItem) => {
-      if (!item?.ref) return;
-      await BtEditorPanel.createBtJsonForType(context, item.ref.filePath, item.ref.typePath);
-      await browserProvider.doScan(BtEditorPanel.onScanComplete);
-    }),
-
-    openView,
-    openView.onDidChangeVisibility((e) => {
-      if (e.visible) {
-        vscode.commands.executeCommand("bt-editor.open");
+    vscode.commands.registerCommand("btvg.open", async (target?: vscode.Uri) => {
+      const uri = target ?? vscode.window.activeTextEditor?.document.uri;
+      if (!uri?.fsPath.endsWith(".bt.json")) {
+        vscode.window.showInformationMessage("BT/vg/: open a .bt.json file first.");
+        return;
       }
+      await vscode.commands.executeCommand("vscode.openWith", uri, BtEditorProvider.viewType);
     }),
+
+    vscode.commands.registerCommand("btvg.refresh-browser", async () => {
+      await browserProvider.doScan();
+    }),
+
     browserView,
+    // The list is filled the first time the view is shown, not on activation,
+    // so opening an unrelated JSON file does not scan the workspace.
+    browserView.onDidChangeVisibility((e) => {
+      if (e.visible) void browserProvider.doScan();
+    }),
   );
 }
 

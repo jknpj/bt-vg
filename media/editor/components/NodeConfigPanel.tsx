@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
-import type { BtBindingDeclarations, BtNode } from "../../../shared/types";
+import { SUPPORTS_BINDINGS, type BtBindingDeclarations, type BtNode } from "../../../shared/types";
+import { parseFieldText } from "../../../shared/valueCodec";
 import {
   BT_ABORT_POLICIES,
   BT_LABELS,
@@ -120,6 +121,7 @@ function NodeConfigBody({
         />
       );
     case "subtree":
+      if (!SUPPORTS_BINDINGS) return <SubtreeNameConfig node={node} onUpdate={onUpdate} />;
       return (
         <SubtreeConfig
           node={node}
@@ -164,17 +166,13 @@ function buildVarsSpecs(
     flatValues[k] = Array.isArray(v) ? v.join(", ") : v;
   }
 
-  const applyConfig = (values: Record<string, string>): Record<string, string | string[]> => {
-    const parsed: Record<string, string | string[]> = {};
-    for (const v of varDecls) {
-      const raw = values[v.name] ?? "";
-      if (raw.trim()) {
-        parsed[v.name] = raw.includes(",")
-          ? raw.split(",").map((s) => s.trim()).filter(Boolean)
-          : raw;
-      }
-    }
-    return parsed;
+  // Only the edited key changes: the node's other settings keep their value
+  // and order, including ones the scanned type does not declare.
+  const setVar = (key: string, raw: string): Record<string, string | string[]> => {
+    const vars = { ...node.vars };
+    if (raw.trim()) vars[key] = parseFieldText(raw);
+    else delete vars[key];
+    return vars;
   };
 
   return varDecls.map((v) => {
@@ -184,13 +182,10 @@ function buildVarsSpecs(
       name: v.name,
       defaultValue: v.defaultValue,
       value: flatValues[key] ?? "",
-      updateNode: (val) => ({ ...node, vars: applyConfig({ ...flatValues, [key]: val }) }),
+      updateNode: (val) => ({ ...node, vars: setVar(key, val) }),
       bindNode: (bindName) => ({ ...node, vars: { ...node.vars, [key]: `$${bindName}` } }),
       unbindNode: (restored) => {
-        const restoredVal: string | string[] = restored.includes(",")
-          ? restored.split(",").map((s) => s.trim()).filter(Boolean)
-          : restored;
-        return { ...node, vars: { ...node.vars, [key]: restoredVal } };
+        return { ...node, vars: { ...node.vars, [key]: parseFieldText(restored) } };
       },
     };
   });
@@ -222,7 +217,7 @@ function TypedNodeConfig({
   const setTypePath = (val: string): BtNode =>
     node.kind === "leaf" ? { ...node, behaviorType: val } : { ...node, nodeType: val };
 
-  const isTypeBound = typePath.startsWith("$");
+  const isTypeBound = SUPPORTS_BINDINGS && typePath.startsWith("$");
   const typeBindingId = isTypeBound ? typePath.slice(1) : null;
   const typeBindingDecl = typeBindingId ? activeSubtreeBindings?.[typeBindingId] : undefined;
 
@@ -273,7 +268,7 @@ function TypedNodeConfig({
       if (eq === -1) continue;
       const k = line.slice(0, eq).trim();
       const v = line.slice(eq + 1).trim();
-      parsed[k] = v.includes(",") ? v.split(",").map((s) => s.trim()).filter(Boolean) : v;
+      parsed[k] = parseFieldText(v);
     }
     onUpdate({ ...node, vars: parsed } as BtNode);
   };
@@ -324,16 +319,18 @@ function TypedNodeConfig({
           <div style={{ flex: 1, minWidth: 0 }}>
             <TypePathLabel>{typePath}</TypePathLabel>
           </div>
-          <button
-            onClick={() => {
-              setPendingTypeBind(true);
-              setPendingTypeBindName(node.kind === "leaf" ? "behavior_slot" : "decorator_slot");
-            }}
-            title="Make this type a binding slot"
-            style={{ ...smallButtonStyle, opacity: 0.5 }}
-          >
-            ⬡
-          </button>
+          {SUPPORTS_BINDINGS && (
+            <button
+              onClick={() => {
+                setPendingTypeBind(true);
+                setPendingTypeBindName(node.kind === "leaf" ? "behavior_slot" : "decorator_slot");
+              }}
+              title="Make this type a binding slot"
+              style={{ ...smallButtonStyle, opacity: 0.5 }}
+            >
+              ⬡
+            </button>
+          )}
         </div>
       )}
       {isTypeBound ? (
@@ -388,7 +385,7 @@ function TypedFieldRows({
   return (
     <>
       {specs.map((f) => {
-        const isBound = f.value.startsWith("$");
+        const isBound = SUPPORTS_BINDINGS && f.value.startsWith("$");
         const bindingName = isBound ? f.value.slice(1) : null;
         const decl = bindingName ? activeSubtreeBindings?.[bindingName] : undefined;
         const isPendingBind = pendingBindKey === f.key;
@@ -469,19 +466,50 @@ function TypedFieldRows({
                     onChange={(val) => onUpdate(f.updateNode(val))}
                   />
                 </div>
-                <button
-                  onClick={() => { setPendingBindKey(f.key); setPendingBindName(f.name); }}
-                  title="Make this a binding"
-                  style={{ ...smallButtonStyle, marginTop: 2, opacity: 0.5 }}
-                >
-                  ⬡
-                </button>
+                {SUPPORTS_BINDINGS && (
+                  <button
+                    onClick={() => { setPendingBindKey(f.key); setPendingBindName(f.name); }}
+                    title="Make this a binding"
+                    style={{ ...smallButtonStyle, marginTop: 2, opacity: 0.5 }}
+                  >
+                    ⬡
+                  </button>
+                )}
               </div>
             )}
           </div>
         );
       })}
     </>
+  );
+}
+
+/** The vgstation13 form of a subtree node: just the name of another tree file. */
+function SubtreeNameConfig({
+  node,
+  onUpdate,
+}: {
+  node: Extract<BtNode, { kind: "subtree" }>;
+  onUpdate: (n: BtNode) => void;
+}) {
+  const [name, setName] = useState(node.behaviorType);
+  return (
+    <div>
+      <FieldLabel>
+        Subtree <HintText>— name of a .bt.json next to this file</HintText>
+      </FieldLabel>
+      <input
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onBlur={() => onUpdate({ ...node, behaviorType: name.trim() })}
+        onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+        placeholder="e.g. combat"
+        style={inputStyle}
+      />
+      <div style={{ marginTop: 8, fontSize: 10, opacity: 0.5 }}>
+        Double-click the node to open that tree. The compiler inlines it.
+      </div>
+    </div>
   );
 }
 
@@ -889,7 +917,8 @@ function CompositeConfig({
                 onChange={(e) => onUpdate({ ...node, [prop.key]: e.target.value } as BtNode)}
                 style={selectStyle}
               >
-                {prop.values.map((v) => (
+                {/* A value the list does not know stays selectable, so it is not lost. */}
+                {[...new Set([...prop.values, (data[prop.key] as string | undefined) ?? prop.default])].map((v) => (
                   <option key={v} value={v}>
                     {BT_LABELS[v] ?? v}
                   </option>

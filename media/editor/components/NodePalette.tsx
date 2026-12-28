@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import type { WebMsg } from "../../../shared/messaging";
 import { shortTypePath } from "../utils/typeDisplay";
+import { SUPPORTS_BINDINGS } from "../../../shared/types";
 
 interface NodePaletteProps {
   postMessage: (msg: WebMsg) => void;
@@ -16,7 +17,7 @@ const STATIC_TILES = [
   { label: "Sequence", kind: "sequence", color: "#2196F3", icon: "→" },
   { label: "Parallel", kind: "parallel", color: "#9C27B0", icon: "⇉" },
   { label: "Subplan", kind: "subplan", color: "#FFB300", icon: "↺" },
-  { label: "Overridable subtree", kind: "subtree", color: "#26C6DA", icon: "⬡" },
+  { label: "Subtree reference", kind: "subtree", color: "#26C6DA", icon: "⬡" },
   { label: "Bindable behavior", kind: "bindable-behavior", color: "#FF9800", icon: "⬡" },
 ];
 
@@ -76,15 +77,12 @@ export function NodePalette({ postMessage, behaviors, typeVars, subtreeRefs, onO
     >
       {/* Static drag tiles */}
       <div style={{ padding: "8px 8px 4px", flexShrink: 0 }}>
-        {STATIC_TILES.map((tile) => (
+        {STATIC_TILES.filter((tile) => SUPPORTS_BINDINGS || tile.kind !== "bindable-behavior").map((tile) => (
           <div
             key={tile.kind}
             draggable
             onDragStart={(e) => {
               e.dataTransfer.setData("application/bt-node-kind", tile.kind);
-              if (tile.kind === "subtree") {
-                e.dataTransfer.setData("application/bt-subtree-path", "/datum/bt_node/subtree");
-              }
               e.dataTransfer.effectAllowed = "copy";
             }}
             style={{
@@ -234,7 +232,6 @@ export function NodePalette({ postMessage, behaviors, typeVars, subtreeRefs, onO
                   e.dataTransfer.effectAllowed = "copy";
                 }}
                 onClick={() => onOpen(s.typePath, s.filePath, s.jsonPath, true)}
-                onDoubleClick={() => onRevealType(s.typePath)}
               />
             ))}
 

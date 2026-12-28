@@ -1,14 +1,14 @@
 {
-  "name": "behaviortreeg",
-  "displayName": "BehaviorTreeG",
-  "description": "Visual behavior tree editor for tgstation's implementation of behavior trees",
-  "version": "0.2.6",
+  "name": "bt-vg",
+  "displayName": "BT/vg/",
+  "description": "Visual behavior tree editor for vgstation13's .bt.json files",
+  "version": "0.1.0",
   "icon": "media/bt-editor-logo.png",
   "license": "GPL-3.0",
-  "publisher": "behaviortreeg",
+  "publisher": "jknpj",
   "repository": {
     "type": "git",
-    "url": "https://github.com/CabinetOnFire/BehaviorTreeG"
+    "url": "https://github.com/jknpj/bt-vg"
   },
   "engines": {
     "vscode": "^1.85.0"
@@ -16,16 +16,13 @@
   "categories": [
     "Other"
   ],
-  "activationEvents": [
-    "onLanguage:dm",
-    "onLanguage:json"
-  ],
+  "activationEvents": [],
   "main": "./dist/extension.js",
   "contributes": {
     "customEditors": [
       {
-        "viewType": "btEditor.visualEditor",
-        "displayName": "BT Visual Editor",
+        "viewType": "btvg.editor",
+        "displayName": "BT/vg/ Visual Editor",
         "selector": [
           {
             "filenamePattern": "*.bt.json"
@@ -36,99 +33,68 @@
     ],
     "commands": [
       {
-        "command": "bt-editor.open",
-        "title": "Open BT Editor",
+        "command": "btvg.open",
+        "title": "BT/vg/: Open in Visual Editor",
         "icon": "$(symbol-event)"
       },
       {
-        "command": "bt-editor.open-json",
-        "title": "Open in BT Editor",
-        "icon": "$(go-to-file)"
-      },
-      {
-        "command": "bt-editor.open-controller",
-        "title": "Open in BT Editor (New Window)",
-        "icon": "$(go-to-file)"
-      },
-      {
-        "command": "bt-editor.refresh-browser",
-        "title": "Refresh Behavior Tree Browser",
+        "command": "btvg.refresh-browser",
+        "title": "BT/vg/: Refresh Behavior Trees",
         "icon": "$(refresh)"
-      },
-      {
-        "command": "bt-editor.create-bt-json",
-        "title": "Create New Behavior Tree JSON",
-        "icon": "$(add)"
       }
     ],
+    "configuration": {
+      "title": "BT/vg/",
+      "properties": {
+        "btvg.nodeTypeDir": {
+          "type": "string",
+          "default": "code/datums/ai",
+          "description": "Directory (relative to the workspace folder) scanned for /datum/bt_node types. Keep it equal to bt_compiler.py's --ai-dir. Empty scans the whole workspace."
+        },
+        "btvg.compilerPath": {
+          "type": "string",
+          "default": "tools/behavior_tree/bt_compiler.py",
+          "description": "Path (relative to the workspace folder) of bt_compiler.py, read for the enum values it accepts."
+        }
+      }
+    },
     "viewsContainers": {
       "activitybar": [
         {
-          "id": "bt-editor-activitybar",
-          "title": "BT Editor",
+          "id": "btvg-activitybar",
+          "title": "BT/vg/",
           "icon": "media/bt-icon.svg"
         }
       ]
     },
     "views": {
-      "bt-editor-activitybar": [
+      "btvg-activitybar": [
         {
-          "id": "bt-editor.treeView",
-          "name": "Open BT Editor",
-          "type": "tree"
-        },
-        {
-          "id": "bt-editor.browserView",
-          "name": "Subtrees & Controllers",
+          "id": "btvg.browserView",
+          "name": "Behavior Trees",
           "type": "tree"
         }
       ]
     },
     "viewsWelcome": [
       {
-        "view": "bt-editor.treeView",
-        "contents": "Open a .bt.json or .dm file to get started.\n[Open BT Editor](command:bt-editor.open)"
-      },
-      {
-        "view": "bt-editor.browserView",
-        "contents": "No behavior trees found in workspace.\n[Scan Workspace](command:bt-editor.refresh-browser)"
+        "view": "btvg.browserView",
+        "contents": "No .bt.json behavior trees found in this workspace.\n[Scan Workspace](command:btvg.refresh-browser)"
       }
     ],
     "menus": {
       "editor/title": [
         {
-          "command": "bt-editor.open",
-          "when": "resourceLangId == dm || resourceExtname == .bt.json",
+          "command": "btvg.open",
+          "when": "resourceFilename =~ /\\.bt\\.json$/ && activeCustomEditorId != btvg.editor",
           "group": "navigation"
         }
       ],
       "view/title": [
         {
-          "command": "bt-editor.open",
-          "when": "view == bt-editor.treeView && (resourceLangId == dm || resourceExtname == .bt.json)",
+          "command": "btvg.refresh-browser",
+          "when": "view == btvg.browserView",
           "group": "navigation"
-        },
-        {
-          "command": "bt-editor.refresh-browser",
-          "when": "view == bt-editor.browserView",
-          "group": "navigation"
-        }
-      ],
-      "view/item/context": [
-        {
-          "command": "bt-editor.open-json",
-          "when": "viewItem == btEntry || viewItem == btEntryInherited",
-          "group": "inline"
-        },
-        {
-          "command": "bt-editor.open-controller",
-          "when": "viewItem == btEntryController || viewItem == btEntryControllerInherited || viewItem == btEntryControllerNoJson",
-          "group": "inline"
-        },
-        {
-          "command": "bt-editor.create-bt-json",
-          "when": "viewItem == btEntryInherited || viewItem == btEntryControllerInherited",
-          "group": "1_actions"
         }
       ]
     }
@@ -139,7 +105,8 @@
     "test": "jest",
     "lint": "eslint src media/editor shared tests --ext .ts,.tsx",
     "cli": "node dist/bt-diff.js",
-    "vscode:prepublish": "npm run compile"
+    "vscode:prepublish": "npm run compile",
+    "package": "vsce package"
   },
   "dependencies": {
     "@dagrejs/dagre": "^1.1.4",
@@ -158,6 +125,7 @@
     "@types/vscode": "^1.85.0",
     "@typescript-eslint/eslint-plugin": "^7.0.0",
     "@typescript-eslint/parser": "^7.0.0",
+    "@vscode/vsce": "^4.1.1",
     "esbuild": "^0.25.0",
     "eslint": "^8.57.0",
     "jest": "^29.7.0",

@@ -17,37 +17,19 @@ export function lastSegment(v: string): string {
 }
 
 /**
- * Build the display rows for a leaf/decorator node's vars{} config.
+ * Build the display rows for a leaf/decorator node: the settings the file
+ * sets, in file order. vgstation13 node types declare their runtime state as
+ * plain vars too, so listing every declared var with its default would bury
+ * the few that are configured (the config panel still offers them all).
  */
 export function rowsFor(
   config: Record<string, string | string[]>,
-  varDecls: VarDecl[],
+  _varDecls: VarDecl[],
   resolveBinding: (value: string) => string = (v) => v,
 ): ConfigRow[] {
-  const rows: ConfigRow[] = [];
-
-  if (varDecls.length > 0) {
-    for (const v of varDecls) {
-      const val = config[v.name];
-      if (val !== undefined) {
-        rows.push({
-          key: v.name,
-          value: Array.isArray(val) ? `[${val.length}]` : lastSegment(resolveBinding(val)),
-          isDefault: false,
-        });
-      } else if (v.defaultValue !== "null") {
-        rows.push({ key: v.name, value: v.defaultValue, isDefault: true });
-      }
-    }
-  } else {
-    for (const [k, v] of Object.entries(config)) {
-      rows.push({
-        key: k,
-        value: Array.isArray(v) ? `[${v.length}]` : lastSegment(resolveBinding(v)),
-        isDefault: false,
-      });
-    }
-  }
-
-  return rows;
+  return Object.entries(config).map(([key, value]) => ({
+    key,
+    value: Array.isArray(value) ? `[${value.length}]` : lastSegment(resolveBinding(value)),
+    isDefault: false,
+  }));
 }

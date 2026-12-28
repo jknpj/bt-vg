@@ -15,6 +15,8 @@ import {
  * - `key`     : camelCase field name used in the BtNode AST and UI state
  * - `jsonKey` : snake_case key written to / read from .bt.json files
  * - `label`   : display label shown in the config panel and canvas tooltip
+ * - `default` : what the DM type uses when the file leaves the key out; shown
+ *               in the editor, never written to the file on its own
  */
 export type PropSchema =
   | {
@@ -82,10 +84,24 @@ export const COMPOSITE_SCHEMAS: Record<string, PropSchema[]> = {
     },
     {
       type: "boolean",
+      key: "staggerSecondary",
+      jsonKey: "stagger_secondary",
+      label: "Stagger Secondary",
+      default: false,
+    },
+    {
+      type: "boolean",
+      key: "objectSearchRate",
+      jsonKey: "object_search_rate",
+      label: "Object Search Rate",
+      default: false,
+    },
+    {
+      type: "boolean",
       key: "finishOnPrimary",
       jsonKey: "finish_on_primary",
       label: "Finish on Primary",
-      default: true,
+      default: false,
     },
   ],
 

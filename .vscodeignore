@@ -1,0 +1,9 @@
+**
+!package.json
+!README.md
+!LICENSE
+!dist/extension.js
+!dist/editor.js
+!dist/editor.css
+!media/bt-editor-logo.png
+!media/bt-icon.svg
