@@ -78,12 +78,14 @@ function BtEditorInner() {
   }, []);
 
   // Re-fit view only when a true layout rebuild happens (file open, relayout button)
-  // — NOT on drag or click, which also mutate state.nodes.
+  // — NOT on drag or click, which also mutate state.nodes. A branch attached to
+  // or removed from the tree moves the layout too, often past the edge of the view.
+  const treeNodeCount = state.nodes.filter((n) => !n.id.startsWith("pending-")).length;
   useEffect(() => {
     if (state.nodes.length > 0) {
       setTimeout(() => fitView({ padding: 0.15 }), 50);
     }
-  }, [state.layoutVersion, fitView]);
+  }, [state.layoutVersion, treeNodeCount, fitView]);
 
   // Keyboard shortcuts: Ctrl+S save, Ctrl+Z undo, Ctrl+Y / Ctrl+Shift+Z redo, Ctrl+C copy, Ctrl+V paste, Delete/Backspace
   useEffect(() => {
