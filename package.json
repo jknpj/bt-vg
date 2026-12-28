@@ -3,7 +3,7 @@
   "displayName": "BT/vg/",
   "description": "Visual behavior tree editor for vgstation13's .bt.json files",
   "version": "0.1.0",
-  "icon": "media/bt-editor-logo.png",
+  "icon": "media/btvg-logo.png",
   "license": "GPL-3.0",
   "publisher": "jknpj",
   "repository": {
@@ -63,7 +63,7 @@
         {
           "id": "btvg-activitybar",
           "title": "BT/vg/",
-          "icon": "media/bt-icon.svg"
+          "icon": "media/btvg-icon.svg"
         }
       ]
     },

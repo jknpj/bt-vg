@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+  <!-- BT/vg/ activity bar icon: root, selector, three leaves. One colour, as VS Code requires. -->
+  <circle cx="12" cy="3.25" r="2" fill="currentColor" stroke="none"/>
+  <path d="M12 5.5V7.5"/>
+  <path d="M12 7.5L15.5 11L12 14.5L8.5 11Z"/>
+  <path d="M12 14.5V16.5M4 18.5V16.5H20V18.5M12 16.5V18.5"/>
+  <rect x="1.75" y="18.5" width="4.5" height="4" rx="1" fill="currentColor" stroke="none"/>
+  <rect x="9.75" y="18.5" width="4.5" height="4" rx="1" fill="currentColor" stroke="none"/>
+  <rect x="17.75" y="18.5" width="4.5" height="4" rx="1" fill="currentColor" stroke="none"/>
+</svg>

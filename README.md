@@ -136,5 +136,7 @@ Changes made in this fork, 2026-12-28:
 - Subtrees are other `.bt.json` files referenced by name, not DM types.
 - Removed: creating a `.bt.json` from a DM type (it edited DM files), the
   AI controller browser, and the binding and override controls.
+- The logo and activity bar icon are new artwork (`media/btvg-logo.svg`,
+  `media/btvg-icon.svg`); BehaviorTreeG's were removed.
 - The extension id, name and custom editor id were changed (`jknpj.bt-vg`,
   `btvg.editor`), so it can be installed next to BehaviorTreeG.
