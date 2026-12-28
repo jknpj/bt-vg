@@ -1,4 +1,8 @@
-# BT/vg/
+<p align="center">
+  <img src="media/btvg-logo.png" width="128" alt="BT/vg/ logo">
+</p>
+
+<h1 align="center">BT/vg/</h1>
 
 Visual editor for [vgstation13](https://github.com/vgstation-coders/vgstation13)
 behavior trees. It opens the `.bt.json` files under `code/datums/ai/trees` as a
@@ -7,6 +11,10 @@ graph, lets you edit them, and saves them back in the format
 
 This is a fork of [BehaviorTreeG](https://github.com/tgstation/BehaviorTreeG),
 adapted to vgstation13's format. See [Origin and changes](#origin-and-changes).
+
+## Screenshot
+
+![guard.bt.json open in the BT/vg/ editor](docs/guard-editor.png)
 
 ## Using it
 
