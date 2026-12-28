@@ -126,9 +126,15 @@ describe("buildMarkdown", () => {
     expect(markdown.startsWith(COMMENT_MARKER)).toBe(true);
     expect(markdown).toContain("### `code/datums/ai/trees/combat.bt.json`");
     expect(markdown).toContain("**Modified**: 1 added.");
-    expect(markdown).toContain("Also changes `guard`, which use it as a subtree.");
+    expect(markdown).toContain("Also changes `guard`, which uses it as a subtree.");
     expect(markdown).toContain("```mermaid\nflowchart TD");
     expect(markdown).toContain("[this run](https://example.test/run/1)");
+  });
+
+  it("makes the verb agree with the number of trees using a subtree", () => {
+    const files = [{ path: "combat.bt.json", status: "modified" as const, usedBy: ["guard", "patrol"] }];
+    const markdown = buildMarkdown({ files, truncated: 0 });
+    expect(markdown).toContain("Also changes `guard`, `patrol`, which use it as a subtree.");
   });
 
   it("cannot be broken out of by a file name or an error message", () => {

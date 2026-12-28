@@ -183,7 +183,8 @@ function section(file: RenderedDiff): string {
   const lines = [`### ${code(file.path)}`];
   if (file.counts) lines.push(`**${STATUS_TEXT[file.status]}**: ${countsText(file.counts)}.`);
   if (file.usedBy?.length) {
-    lines.push(`Also changes ${file.usedBy.map(code).join(", ")}, which use it as a subtree.`);
+    const verb = file.usedBy.length === 1 ? "uses" : "use";
+    lines.push(`Also changes ${file.usedBy.map(code).join(", ")}, which ${verb} it as a subtree.`);
   }
   if (file.note) lines.push(`Not drawn: ${code(file.note)}`);
   else if (file.mermaid) lines.push("```mermaid\n" + file.mermaid + "\n```");
