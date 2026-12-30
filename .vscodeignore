@@ -1,6 +1,7 @@
 **
 !package.json
 !README.md
+!CHANGELOG.md
 !LICENSE
 !dist/extension.js
 !dist/editor.js
