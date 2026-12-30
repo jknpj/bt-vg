@@ -1,0 +1,222 @@
+# Builds, verifies, packages, and publishes the BT/vg/ VS Code extension.
+#
+# Triggered automatically when a v* GitHub Release is published (ignoring
+# action-* releases), or manually via workflow_dispatch.
+#
+# Authentication:
+# - Visual Studio Marketplace uses OIDC Trusted Publishing (no PAT needed).
+#   Configure a Trusted Publishing policy for jknpj/bt-vg -> publish.yml at
+#   https://marketplace.visualstudio.com/manage
+# - Open VSX uses OIDC Trusted Publishing automatically once OVSX_PAT is unset.
+#   Open VSX requires an initial version to exist before Trusted Publishing can
+#   be registered, so for the very first Open VSX publish either upload the
+#   VSIX manually on open-vsx.org or set a temporary OVSX_PAT secret and remove
+#   it afterward.
+name: Publish extension
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      publish_marketplace:
+        description: "Publish to Visual Studio Marketplace (OIDC)"
+        type: boolean
+        default: true
+      publish_openvsx:
+        description: "Publish to Open VSX Registry (OIDC or OVSX_PAT)"
+        type: boolean
+        default: true
+      pre_release:
+        description: "Publish as a pre-release version"
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build & package VSIX
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      vsix_name: ${{ steps.package.outputs.vsix_name }}
+      pre_release: ${{ steps.package.outputs.pre_release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Verify release tag matches package.json version
+        if: github.event_name == 'release'
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          pkg_version="$(node -p 'require("./package.json").version')"
+          tag_version="${RELEASE_TAG#v}"
+          if [ "$pkg_version" != "$tag_version" ]; then
+            echo "::error::Release tag ${RELEASE_TAG} does not match package.json version ${pkg_version}"
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Typecheck
+        run: npx tsc --noEmit
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Run tests
+        run: npm test
+
+      - name: Build
+        run: node .esbuild.config.js
+
+      - name: Check the action bundle is up to date
+        run: git diff --exit-code -- dist/action.js
+
+      - name: Package VSIX
+        id: package
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+          INPUT_PRERELEASE: ${{ inputs.pre_release }}
+        run: |
+          pkg_name="$(node -p 'require("./package.json").name')"
+          pkg_version="$(node -p 'require("./package.json").version')"
+          vsix_name="${pkg_name}-${pkg_version}.vsix"
+
+          if [ "$EVENT_NAME" = "release" ]; then
+            pre_release="${RELEASE_PRERELEASE}"
+          else
+            pre_release="${INPUT_PRERELEASE}"
+          fi
+
+          args=(package --githubBranch main --out "$vsix_name")
+          if [ "$pre_release" = "true" ]; then
+            args+=(--pre-release)
+          fi
+
+          npx @vscode/vsce "${args[@]}"
+
+          echo "vsix_name=${vsix_name}" >> "$GITHUB_OUTPUT"
+          echo "pre_release=${pre_release}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload VSIX artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vsix
+          path: ${{ steps.package.outputs.vsix_name }}
+          retention-days: 7
+
+  github-release:
+    name: Attach VSIX to GitHub Release
+    needs: build
+    if: github.event_name == 'release'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download VSIX artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vsix
+
+      - name: Upload VSIX to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          VSIX_NAME: ${{ needs.build.outputs.vsix_name }}
+        run: gh release upload "$RELEASE_TAG" "$VSIX_NAME" --clobber
+
+  marketplace:
+    name: Publish to Visual Studio Marketplace
+    needs: build
+    if: github.event_name == 'release' || inputs.publish_marketplace
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Download VSIX artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vsix
+
+      - name: Publish with OIDC Trusted Publishing
+        env:
+          VSIX_NAME: ${{ needs.build.outputs.vsix_name }}
+          PRE_RELEASE: ${{ needs.build.outputs.pre_release }}
+        run: |
+          args=(publish --oidc --skip-duplicate --packagePath "$VSIX_NAME")
+          if [ "$PRE_RELEASE" = "true" ]; then
+            args+=(--pre-release)
+          fi
+          npx @vscode/vsce "${args[@]}"
+
+  openvsx:
+    name: Publish to Open VSX Registry
+    needs: build
+    if: github.event_name == 'release' || inputs.publish_openvsx
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Download VSIX artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vsix
+
+      - name: Publish to Open VSX
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+          VSIX_NAME: ${{ needs.build.outputs.vsix_name }}
+          PRE_RELEASE: ${{ needs.build.outputs.pre_release }}
+        run: |
+          args=(publish --skip-duplicate)
+          if [ "$PRE_RELEASE" = "true" ]; then
+            args+=(--pre-release)
+          fi
+          if [ -z "${OVSX_PAT:-}" ]; then
+            args+=(--trusted-publishing)
+          fi
+          args+=("$VSIX_NAME")
+          npx ovsx "${args[@]}"
